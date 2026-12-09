@@ -67,9 +67,10 @@ Synthesis takes text + a voice and returns **WAV (24 kHz, 16-bit PCM, mono)**. T
 | `POST` | `/v1/audio/speech` | required | OpenAI-compatible synthesis alias |
 | `POST` | `/v1/transcribe` | required | transcribe audio → text |
 | `POST` | `/v1/audio/transcriptions` | required | OpenAI-compatible transcription alias |
+| `POST` | `/v1/warm` | required | wake the GPUs before a latency-sensitive session (not billed) |
 | `GET` | `/v1/models`, `/v1/voices`, `/health` | open | catalog + status |
 
-**Base URLs.** Text-to-speech: `https://geko--tokay-serve-web.modal.run`. Speech-to-text: `https://geko--seta-serve-transcriber-api.modal.run`. Two separately scaled GPU services — the [SDK](/sdk/typescript) hides the split, so one client and one key reach both.
+**Base URL.** Every endpoint — synthesis, transcription, and [live streaming](/stt/streaming) (`wss://api.geko.sh/v1/stream`) — answers on one host: `https://api.geko.sh`. One key reaches all of it.
 
 <CardGroup cols={2}>
   <Card title="TypeScript SDK" icon="code" href="/sdk/typescript">

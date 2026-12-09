@@ -22,6 +22,10 @@ Set your key once:
 export GEKO_API_KEY=sk-tokay-...
 ```
 
+<Warning>
+  CLI `0.7.0` and earlier default to retired hosts. Until the next release, also set `export GEKO_BASE_URL=https://api.geko.sh GEKO_STT_BASE_URL=https://api.geko.sh`.
+</Warning>
+
 ## Commands
 
 ### `say <text>`
@@ -56,7 +60,7 @@ gekoai transcribe --url https://example.com/call.mp3 --json
 | `--stt-base-url <url>` | Override the transcription API base URL (or set `GEKO_STT_BASE_URL`). |
 | `--json` | Print the full response — timings, `audio_seconds`, `credits_charged`. |
 
-Pass a file **or** `--url`, not both. Accepts any container `ffmpeg` reads (wav, mp3, m4a, flac, ogg, opus), up to 2 hours per request.
+Pass a file **or** `--url`, not both. Accepts any container `ffmpeg` reads (wav, mp3, m4a, flac, ogg, opus), up to 2 hours per request. Local files are uploaded and capped at **32 MiB** — use `--url` for anything bigger.
 
 <Tip>
   The transcript goes to **stdout** and the cost line to **stderr**, so redirecting captures only the text:

@@ -3,12 +3,12 @@
   "info": {
     "title": "geko API",
     "version": "1.0.0",
-    "description": "Text-to-speech for Kazakh and beyond. Send text and a voice name; get back WAV audio (24 kHz, 16-bit PCM, mono). A thin, familiar HTTP API \u2014 call it from any language, or use the typed SDK and CLI.\n\nThe catalog endpoints (`/v1/models`, `/v1/voices`, `/health`) are open. Synthesis endpoints require a bearer key \u2014 create one in the [console](https://app.geko.sh)."
+    "description": "Speech for Kazakh and beyond: text-to-speech and speech-to-text on one API key. Synthesis takes text and a voice name and returns WAV audio (24 kHz, 16-bit PCM, mono); transcription takes audio and returns JSON. A thin, familiar HTTP API \u2014 call it from any language, or use the typed SDK and CLI.\n\nEvery endpoint answers on one base URL, `https://api.geko.sh` (live streaming transcription: `wss://api.geko.sh/v1/stream`).\n\nThe catalog endpoints (`/v1/models`, `/v1/voices`, `/health`) are open and never wake a GPU. Everything else requires a bearer key \u2014 create one in the [console](https://app.geko.sh). The GPUs scale to zero when idle, so the first request after a quiet period takes ~20 s; send `POST /v1/warm` ahead of a latency-sensitive session."
   },
   "servers": [
     {
-      "url": "https://geko--tokay-serve-web.modal.run",
-      "description": "Text-to-speech service"
+      "url": "https://api.geko.sh",
+      "description": "geko API \u2014 every product, one host"
     }
   ],
   "security": [
@@ -18,15 +18,10 @@
   ],
   "paths": {
     "/v1/transcribe": {
-      "servers": [
-        {
-          "url": "https://geko--seta-serve-transcriber-api.modal.run"
-        }
-      ],
       "post": {
         "operationId": "createTranscription",
         "summary": "Transcribe speech",
-        "description": "Transcribe Kazakh/Russian audio, including speakers who switch language mid-sentence. Send audio as a raw request body (naming the container with an `x-filename` header), as a multipart `file`, or pass `?url=` and let the server fetch it. Billed on audio duration at 2.5 credits per second, from the same credit balance as text-to-speech.",
+        "description": "Transcribe Kazakh/Russian audio, including speakers who switch language mid-sentence. Send audio as a raw request body (naming the container with an `x-filename` header), as a multipart `file`, or pass `?url=` and let the server fetch it. Request bodies over **32 MiB** are refused with `413` \u2014 for longer files, use `?url=`. Audio is capped at 2 hours either way. Billed on audio duration at 2.5 credits per second, from the same credit balance as text-to-speech.",
         "tags": [
           "Speech-to-text"
         ],
@@ -50,7 +45,7 @@
             "name": "url",
             "in": "query",
             "required": false,
-            "description": "Public URL of the audio. Use instead of sending a body.",
+            "description": "Public URL of the audio, fetched by the server. Use instead of sending a body \u2014 and for any file over 32 MiB, which can't be uploaded directly.",
             "schema": {
               "type": "string",
               "format": "uri"
@@ -131,54 +126,28 @@
             }
           },
           "401": {
-            "description": "Missing or invalid API key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "$ref": "#/components/responses/OutOfCredits"
           },
           "413": {
-            "description": "Audio longer than 2 hours. Split it and send the parts.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
+            "$ref": "#/components/responses/PayloadTooLarge"
           },
           "429": {
-            "description": "Out of credits \u2014 top up in the console.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
+            "$ref": "#/components/responses/Busy"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
           }
-        },
-        "servers": [
-          {
-            "url": "https://geko--seta-serve-transcriber-api.modal.run",
-            "description": "Speech-to-text service (scaled separately from text-to-speech)"
-          }
-        ]
+        }
       }
     },
     "/v1/audio/transcriptions": {
-      "servers": [
-        {
-          "url": "https://geko--seta-serve-transcriber-api.modal.run"
-        }
-      ],
       "post": {
         "operationId": "createTranscriptionOpenAI",
         "summary": "Transcribe speech (OpenAI-compatible)",
-        "description": "Drop-in replacement for OpenAI's transcription endpoint \u2014 an existing client changes only its `baseURL`. `language`, `prompt` and `temperature` are accepted and ignored: the model shares one Kazakh+Russian vocabulary, so it is never told which language to expect. `srt` and `vtt` return 400, because a character-CTC model produces no word timings.",
+        "description": "Drop-in replacement for OpenAI's transcription endpoint \u2014 an existing client changes only its `baseURL`. `language`, `prompt` and `temperature` are accepted and ignored: the model shares one Kazakh+Russian vocabulary, so it is never told which language to expect. `srt` and `vtt` return 400, because a character-CTC model produces no word timings. Uploads are capped at 32 MiB; for bigger files use `POST /v1/transcribe?url=`.",
         "tags": [
           "Speech-to-text"
         ],
@@ -270,32 +239,21 @@
             }
           },
           "401": {
-            "description": "Missing or invalid API key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "$ref": "#/components/responses/OutOfCredits"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
           },
           "429": {
-            "description": "Out of credits \u2014 top up in the console.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
+            "$ref": "#/components/responses/Busy"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
           }
-        },
-        "servers": [
-          {
-            "url": "https://geko--seta-serve-transcriber-api.modal.run",
-            "description": "Speech-to-text service (scaled separately from text-to-speech)"
-          }
-        ]
+        }
       }
     },
     "/v1/tts": {
@@ -342,11 +300,14 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "402": {
+            "$ref": "#/components/responses/OutOfCredits"
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
           "429": {
-            "$ref": "#/components/responses/OutOfCredits"
+            "$ref": "#/components/responses/Busy"
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"
@@ -361,7 +322,7 @@
           {
             "lang": "Python",
             "label": "requests",
-            "source": "import os, requests\n\nres = requests.post(\n    \"https://geko--tokay-serve-web.modal.run/v1/tts\",\n    headers={\"Authorization\": f\"Bearer {os.environ['GEKO_API_KEY']}\"},\n    json={\"text\": \"\u0421\u04d9\u043b\u0435\u043c\u0435\u0442\u0441\u0456\u0437 \u0431\u0435! \u0422\u0430\u043f\u0441\u044b\u0440\u044b\u0441 \u043d\u04e9\u043c\u0456\u0440\u0456 152.\", \"voice\": \"Aigerim\"},\n)\nres.raise_for_status()\nwith open(\"hello.wav\", \"wb\") as f:\n    f.write(res.content)"
+            "source": "import os, requests\n\nres = requests.post(\n    \"https://api.geko.sh/v1/tts\",\n    headers={\"Authorization\": f\"Bearer {os.environ['GEKO_API_KEY']}\"},\n    json={\"text\": \"\u0421\u04d9\u043b\u0435\u043c\u0435\u0442\u0441\u0456\u0437 \u0431\u0435! \u0422\u0430\u043f\u0441\u044b\u0440\u044b\u0441 \u043d\u04e9\u043c\u0456\u0440\u0456 152.\", \"voice\": \"Aigerim\"},\n)\nres.raise_for_status()\nwith open(\"hello.wav\", \"wb\") as f:\n    f.write(res.content)"
           }
         ]
       }
@@ -410,11 +371,14 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "402": {
+            "$ref": "#/components/responses/OutOfCredits"
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
           "429": {
-            "$ref": "#/components/responses/OutOfCredits"
+            "$ref": "#/components/responses/Busy"
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"
@@ -465,15 +429,21 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
-          "429": {
+          "402": {
             "$ref": "#/components/responses/OutOfCredits"
+          },
+          "429": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
           }
         },
         "x-codeSamples": [
           {
             "lang": "Python",
             "label": "openai",
-            "source": "from openai import OpenAI\n\nclient = OpenAI(\n    base_url=\"https://geko--tokay-serve-web.modal.run/v1\",\n    api_key=os.environ[\"GEKO_API_KEY\"],\n)\n\nres = client.audio.speech.create(\n    model=\"tts-1\",\n    voice=\"Aigerim\",\n    input=\"\u0421\u04d9\u043b\u0435\u043c\u0435\u0442\u0441\u0456\u0437 \u0431\u0435!\",\n    response_format=\"wav\",\n)\nres.write_to_file(\"hello.wav\")"
+            "source": "from openai import OpenAI\n\nclient = OpenAI(\n    base_url=\"https://api.geko.sh/v1\",\n    api_key=os.environ[\"GEKO_API_KEY\"],\n)\n\nres = client.audio.speech.create(\n    model=\"tts-1\",\n    voice=\"Aigerim\",\n    input=\"\u0421\u04d9\u043b\u0435\u043c\u0435\u0442\u0441\u0456\u0437 \u0431\u0435!\",\n    response_format=\"wav\",\n)\nres.write_to_file(\"hello.wav\")"
           }
         ]
       }
@@ -482,7 +452,7 @@
       "get": {
         "operationId": "listModels",
         "summary": "List models",
-        "description": "List the models on the platform and their voices. **Open** \u2014 no API key required.",
+        "description": "Every model on the platform \u2014 text-to-speech and speech-to-text \u2014 in one list. Each entry carries `id`, `name` and `task` (`tts` or `transcription`); filter on `task`. **Open** \u2014 no API key required. Answered by the API front door itself, so it never wakes a GPU.",
         "tags": [
           "Catalog"
         ],
@@ -505,7 +475,7 @@
       "get": {
         "operationId": "listVoices",
         "summary": "List voices",
-        "description": "The voice catalog for a model. **Open** \u2014 no API key required.",
+        "description": "The voice catalog for a model. **Open** \u2014 no API key required. Answered by the API front door itself, so it never wakes a GPU.",
         "tags": [
           "Catalog"
         ],
@@ -532,6 +502,19 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "No voices for that model.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "detail": "no voices for model 'xyz'"
+                }
+              }
+            }
           }
         }
       }
@@ -540,7 +523,7 @@
       "get": {
         "operationId": "health",
         "summary": "Service status",
-        "description": "Liveness probe. **Open** \u2014 no API key required.",
+        "description": "Liveness of the API front door. **Open** \u2014 no API key required. Answered without touching a GPU, so it does **not** warm anything \u2014 use `POST /v1/warm` for that.",
         "tags": [
           "Catalog"
         ],
@@ -557,6 +540,54 @@
             }
           }
         }
+      }
+    },
+    "/v1/warm": {
+      "post": {
+        "operationId": "warm",
+        "summary": "Wake the GPUs",
+        "description": "Wake both GPU services (synthesis and transcription) ahead of a latency-sensitive session. They scale to zero when idle, and the first request after a quiet period takes ~20 s for model load and warm-up. This returns `202` immediately while the boot carries on in the background \u2014 send it ~20 s before you need the first response. Requires your API key, takes no body, and is not billed.",
+        "tags": [
+          "Service"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Warm-up started for both services.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WarmResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "$ref": "#/components/responses/OutOfCredits"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "bash",
+            "label": "curl",
+            "source": "curl -X POST https://api.geko.sh/v1/warm \\\n  -H \"Authorization: Bearer $GEKO_API_KEY\""
+          },
+          {
+            "lang": "TypeScript",
+            "label": "fetch",
+            "source": "await fetch(\"https://api.geko.sh/v1/warm\", {\n  method: \"POST\",\n  headers: { Authorization: `Bearer ${process.env.GEKO_API_KEY}` },\n});"
+          }
+        ]
       }
     }
   },
@@ -609,7 +640,7 @@
         }
       },
       "OutOfCredits": {
-        "description": "Out of credits \u2014 top up in the console. Not retried by the SDK.",
+        "description": "Out of credits \u2014 top up in the console. One balance, so both products stop together. Not worth retrying: a retry can't create credits.",
         "content": {
           "application/json": {
             "schema": {
@@ -622,14 +653,45 @@
         }
       },
       "Unavailable": {
-        "description": "Auth backend temporarily unavailable (transient \u2014 retry).",
+        "description": "The auth backend or a GPU service is temporarily unavailable. Transient \u2014 retry with backoff.",
         "content": {
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/Error"
             },
             "example": {
-              "detail": "service temporarily unavailable"
+              "detail": "auth backend unavailable"
+            }
+          }
+        }
+      },
+      "Busy": {
+        "description": "Busy \u2014 no GPU capacity was free in time. The request was not processed and not billed. Safe to retry with exponential backoff, honoring `Retry-After` when present.",
+        "headers": {
+          "Retry-After": {
+            "description": "Seconds to wait before retrying, when sent.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "PayloadTooLarge": {
+        "description": "Audio longer than 2 hours (split it and send the parts), or a request body over 32 MiB \u2014 pass `?url=<audio url>` on `POST /v1/transcribe` and the server fetches the file instead.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "detail": "body over 32 MiB: send ?url=<audio url> instead"
             }
           }
         }
@@ -794,17 +856,42 @@
       },
       "Model": {
         "type": "object",
+        "description": "One model. `id`, `name` and `task` are always present; the rest depends on `task`.",
+        "required": [
+          "id",
+          "name",
+          "task"
+        ],
         "properties": {
-          "name": {
+          "id": {
             "type": "string",
             "example": "tokay-kk-v1"
           },
+          "name": {
+            "type": "string",
+            "description": "Same value as `id`.",
+            "example": "tokay-kk-v1"
+          },
+          "task": {
+            "type": "string",
+            "enum": [
+              "tts",
+              "transcription"
+            ],
+            "example": "tts"
+          },
+          "object": {
+            "type": "string",
+            "example": "model"
+          },
           "lang": {
             "type": "string",
+            "description": "`tts` only.",
             "example": "kk"
           },
           "sample_rate": {
             "type": "integer",
+            "description": "`tts` only. Output sample rate in Hz.",
             "example": 24000
           },
           "voices": {
@@ -812,6 +899,7 @@
             "items": {
               "type": "string"
             },
+            "description": "`tts` only.",
             "example": [
               "Aigerim",
               "Arman",
@@ -823,7 +911,29 @@
           },
           "default_voice": {
             "type": "string",
+            "description": "`tts` only.",
             "example": "Aigerim"
+          },
+          "languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "`transcription` only.",
+            "example": [
+              "kk",
+              "ru"
+            ]
+          },
+          "code_switching": {
+            "type": "boolean",
+            "description": "`transcription` only.",
+            "example": true
+          },
+          "credits_per_audio_second": {
+            "type": "number",
+            "description": "`transcription` only.",
+            "example": 2.5
           }
         }
       },
@@ -836,6 +946,39 @@
               "$ref": "#/components/schemas/Model"
             }
           }
+        },
+        "example": {
+          "data": [
+            {
+              "id": "tokay-kk-v1",
+              "name": "tokay-kk-v1",
+              "task": "tts",
+              "object": "model",
+              "lang": "kk",
+              "sample_rate": 24000,
+              "voices": [
+                "Aigerim",
+                "Arman",
+                "Ainur",
+                "Aruzhan",
+                "Sanzhar",
+                "Yerlan"
+              ],
+              "default_voice": "Aigerim"
+            },
+            {
+              "id": "seta-kk-ru-v2",
+              "name": "seta-kk-ru-v2",
+              "task": "transcription",
+              "object": "model",
+              "languages": [
+                "kk",
+                "ru"
+              ],
+              "code_switching": true,
+              "credits_per_audio_second": 2.5
+            }
+          ]
         }
       },
       "Voice": {
@@ -880,9 +1023,17 @@
       "HealthResponse": {
         "type": "object",
         "properties": {
+          "ok": {
+            "type": "boolean",
+            "example": true
+          },
           "status": {
             "type": "string",
             "example": "ok"
+          },
+          "service": {
+            "type": "string",
+            "example": "geko-gateway"
           },
           "models": {
             "type": "array",
@@ -890,7 +1041,8 @@
               "type": "string"
             },
             "example": [
-              "tokay-kk-v1"
+              "tokay-kk-v1",
+              "seta-kk-ru-v2"
             ]
           }
         }
@@ -953,6 +1105,21 @@
             "format": "float",
             "description": "The last word's end.",
             "example": 1.12
+          }
+        }
+      },
+      "WarmResponse": {
+        "type": "object",
+        "properties": {
+          "warming": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "tts",
+              "stt"
+            ]
           }
         }
       }

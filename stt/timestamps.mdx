@@ -7,7 +7,7 @@ description: "get every word with a start and end time, in seconds. one flag, no
 By default a transcription is one block of text. Add `timestamps: true` and you also get **every word located in time** — plus the transcript grouped into runs of speech, ready for subtitles.
 
 ```bash
-curl -X POST "https://geko--seta-serve-transcriber-api.modal.run/v1/transcribe?timestamps=true" \
+curl -X POST "https://api.geko.sh/v1/transcribe?timestamps=true" \
   -H "Authorization: Bearer $GEKO_API_KEY" \
   -H "Content-Type: application/octet-stream" \
   --data-binary @call.wav
@@ -58,7 +58,7 @@ curl -X POST ".../v1/transcribe?timestamps=true" \
 import requests
 
 r = requests.post(
-    "https://geko--seta-serve-transcriber-api.modal.run/v1/transcribe",
+    "https://api.geko.sh/v1/transcribe",
     params={"timestamps": "true"},
     headers={
         "Authorization": f"Bearer {API_KEY}",

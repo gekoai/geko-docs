@@ -17,7 +17,7 @@ Two settings and one habit do most of the work:
 
 - **`nfe: 16`.** Half the diffusion steps of the default `32`, noticeably faster, still very usable for a conversation. Save `32` for narration you'll ship. See [latency & quality](/tts/latency).
 - **Stream both directions.** Use `stt.stream()` so the transcript exists *while the caller talks* (a final lands ~0.4 s after they stop, at a 200 ms threshold), and `tts.stream()` so playback starts on the first sentence instead of the full reply.
-- **Mind the first call after a lull.** Both GPU services scale to zero when idle; a cold start is ~15 s (the streaming service restores from a GPU snapshot). Set a generous connect timeout — the SDK defaults to 60 s — and don't park idle "spare" sockets to dodge it: they're closed after 30 s of silence. For a scheduled call window, [ask us to pin a container](mailto:amirlan@geko.sh).
+- **Mind the first call after a lull.** Both GPU services scale to zero when idle; a cold start is ~20 s. Send `POST https://api.geko.sh/v1/warm` with your key when a call is being routed — it wakes both services, returns at once, and isn't billed — and set a generous connect timeout (the SDK defaults to 60 s). Don't park idle "spare" sockets to dodge it: they're closed after 30 s of silence. For a scheduled call window, [ask us to pin a container](mailto:amirlan@geko.sh).
 
 ## Choosing a voice
 

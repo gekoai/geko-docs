@@ -13,10 +13,12 @@ Send audio while it is being spoken and get transcripts back before the speaker 
 ## The endpoint
 
 ```
-wss://geko--seta-stream-streamer-api.modal.run/v1/stream
+wss://api.geko.sh/v1/stream
 ```
 
 Authenticate with the same `sk-tokay-…` key as everything else, either as an `Authorization: Bearer …` header or — since browsers cannot set headers on a WebSocket — as a `?key=` query parameter.
+
+Same host as the rest of the API. SDK `0.7.0` and earlier default to a retired host, so pass `url: "wss://api.geko.sh/v1/stream"` to `geko.stt.stream()` until you upgrade.
 
 Audio must be **PCM16-LE, mono, 16 kHz**. Nothing is resampled server-side: guessing the sample rate of a raw byte stream is how audio ends up silently transcribed at the wrong pitch. Resample before you send.
 
@@ -54,7 +56,7 @@ There is no Python SDK for streaming yet; the wire protocol is small enough to u
 import asyncio, json, os
 from websockets.asyncio.client import connect  # pip install websockets
 
-URL = "wss://geko--seta-stream-streamer-api.modal.run/v1/stream?end_of_utterance_ms=200"
+URL = "wss://api.geko.sh/v1/stream?end_of_utterance_ms=200"
 
 async def main():
     headers = {"Authorization": f"Bearer {os.environ['GEKO_API_KEY']}"}
@@ -183,16 +185,33 @@ server →  {"type":"done","text":"…","audio_seconds":90.5,"credits_charged":5
 server →  {"type":"error","message":"…"}
 ```
 
-An invalid or missing key is refused at the handshake with **HTTP 403**, before the socket opens.
+### When the handshake is refused
+
+A connection that can't be served is refused **before the socket opens**, with a real HTTP status and a JSON `detail`:
+
+| Status | Meaning | What to do |
+| --- | --- | --- |
+| `401` | Missing or invalid API key. | Fix the key — retrying won't help. |
+| `402` | Out of credits. | Top up in the [console](https://app.geko.sh). |
+| `503` | The auth backend is briefly unavailable. | Retry with backoff. |
+
+If the key is fine but the streaming backend itself can't be reached, the socket is **accepted and immediately closed** with code **`1013`** and reason `stream backend unavailable, retry` — a capacity problem, not your fault. Reconnect with backoff.
+
+<Note>
+  Browsers hide the handshake status from JavaScript: any refusal surfaces there as close code `1006` with no reason. Server-side clients (`ws`, Python `websockets`) see the status.
+</Note>
+
+### When the session ends
 
 When the **server** ends the session it closes with code `1000` and a reason you can act on: `stop` (you asked), `idle` (no audio for 30s — reconnect when you have some), or `session_limit` (25 minutes — reconnect to continue). A close without one of these reasons is the network, not us.
 
 ## Cold starts
 
-The service scales to zero, so the first connection after an idle period waits while a container comes up. That boot is a **GPU memory snapshot restore** — the model is already loaded inside the checkpoint — so it takes **~15 seconds**, and the container re-warms its decode paths before accepting the socket: the first request on a fresh container behaves exactly like the thousandth. Connections after that open in well under a second, and the first partial arrives about 1s in — a little behind the steady-state 0.5s cadence, because the opening moments of a stream rarely contain enough speech to decode into words yet.
+The service scales to zero, so the first connection after an idle period waits while a GPU instance comes up: **~20 seconds** for the model to load and warm up. The container re-warms its decode paths before accepting the socket, so the first request on a fresh container behaves exactly like the thousandth. Connections after that open in well under a second, and the first partial arrives about 1s in — a little behind the steady-state 0.5s cadence, because the opening moments of a stream rarely contain enough speech to decode into words yet.
 
-Three consequences worth designing for:
+Consequences worth designing for:
 
+- **Warm up before the call.** Send `POST https://api.geko.sh/v1/warm` with your key ~20 s before you expect to connect — when a call is being routed, or your agent starts up. It wakes the transcription and synthesis GPUs, returns `202` at once, and is not billed. See [cold starts](/limits#cold-starts).
 - **Set a generous handshake timeout.** Many WebSocket clients default to 10s, which is not enough to survive a cold start. The SDK defaults to 60s and exposes `openTimeout`.
 - **Don't park an idle "spare" socket to dodge the cold start.** It doesn't work — a socket with no audio is closed after 30s — and it holds GPU capacity that other calls could be using. Connect when the call starts; a warm handshake is sub-second.
 - **For a demo or a call window, ask us to pin a warm container.** It removes the cold start entirely. [Get in touch](mailto:amirlan@geko.sh).

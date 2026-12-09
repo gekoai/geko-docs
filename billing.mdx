@@ -28,11 +28,13 @@ Live streaming is billed at 2.4× the file rate because it costs that much more 
 
 Credits are denominated in characters, which is why a transcription's `credits_charged` is a character-equivalent rather than a count of anything in the audio.
 
-Only **successful** requests are billed — synthesis on the **input** character count (`X-Tokay-Chars`), transcription on audio duration rounded up (`X-Seta-Audio-Seconds` and `X-Seta-Credits`). The catalog endpoints — `/v1/models`, `/v1/voices`, `/health` — are open and **free** on both hosts.
+Only **successful** requests are billed — synthesis on the **input** character count (`X-Tokay-Chars`), transcription on audio duration rounded up (`X-Seta-Audio-Seconds` and `X-Seta-Credits`). The catalog endpoints — `/v1/models`, `/v1/voices`, `/health` — are open and **free**; `POST /v1/warm` takes your key but is free too.
 
 ## Running out
 
-When your balance hits zero, **both** products return **HTTP 429** with a `detail` telling you you're out of credits — it is one balance, so synthesis and transcription stop together. Top up in the [console](https://app.geko.sh). The SDK surfaces this as a `GekoError` with `status === 429` and does **not** retry it (see [Errors & retries](/sdk/errors)) — a retry can't create credits.
+When your balance hits zero, **both** products return **HTTP 402** with a `detail` telling you you're out of credits — it is one balance, so synthesis and transcription stop together. Top up in the [console](https://app.geko.sh). The SDK surfaces this as a `GekoError` with `status === 402` and does **not** retry it (see [Errors & retries](/sdk/errors)) — a retry can't create credits.
+
+A `429` is something else: the API was briefly out of GPU capacity, and the request was neither processed nor billed. That one is safe to retry.
 
 ## Managing credits
 
@@ -62,7 +64,7 @@ geko.stt.estimateStreamCredits(3600); // 21600 credits === $0.864 for an audio-h
     Request limits, rate limits, and cold starts.
   </Card>
   <Card title="Errors & retries" icon="shield-check" href="/sdk/errors">
-    How the SDK surfaces a 429 out-of-credits response.
+    How the SDK surfaces a 402 out-of-credits response.
   </Card>
   <Card title="FAQ & troubleshooting" icon="book-open" href="/faq">
     Common questions about usage and metering.

@@ -25,12 +25,12 @@ Rule of thumb: start at `32`; drop to `16` when responsiveness matters more than
 
 The GPU backend **scales to zero when idle** to save cost. Consequences:
 
-- The **first** request after an idle period pays a cold start — this can be tens of seconds.
+- The **first** request after an idle period pays a cold start — **~20 s** for the model to load and warm up.
 - After a request, the service stays **warm for a few minutes**, so follow-up calls are fast.
 - The SDK's default **120 s** timeout is sized for this. Don't lower it below what a cold start needs unless you know the service is warm.
 
 <Tip>
-  **Keeping it warm:** if you have predictable traffic, a lightweight periodic `geko.health()` (or a pre-warm call before a known burst) keeps a container hot. Always-on warmth is a server-side deployment choice.
+  **Warming up ahead of time:** before a latency-sensitive session or a burst you can see coming, send `POST https://api.geko.sh/v1/warm` with your key. It wakes both GPU services, returns `202` immediately, and is not billed — send it ~20 s ahead. `geko.health()` does **not** warm anything: `/health` is answered without touching a GPU. Always-on warmth is a server-side deployment choice. See [cold starts](/limits#cold-starts).
 </Tip>
 
 ## Other factors
