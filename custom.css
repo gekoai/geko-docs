@@ -1,250 +1,485 @@
 /* ============================================================
-   geko docs — brand skin
-   Matches geko.sh (landing) + app.geko.sh (console):
-   flat warm near-black, muted olive-lime accent,
-   Geist Mono headings/code, Geist body. Dark-only, minimal.
-   No grids, no gradients, no glow.
-
-   Rule of thumb: style Mintlify's real container classes
-   (.card, .code-block, .callout) — never box inner wrappers or
-   icon badges, or their corners collide with overlapping icons.
+   geko docs — Design System v3 (Palette E)
+   Dual-theme editorial + architectural craft:
+   - Light: #FFFFFF canvas, #F6F6F3 warm stone sidebar/code, #FBF9F2 ivory,
+            #1F231B Umber ink, #4C5A43 Cypress, #2B7A4F Signal green.
+   - Dark:  #121411 canvas, #181A16 sidebar/code, #1B1E18 raised cards,
+            #F4F3EE ivory ink, #B7D99C botanical sage, #A7D088 green.
+   - Type:  Newsreader (editorial display headings) + Instrument Sans (UI/body)
+            + JetBrains Mono (code, eyebrows, endpoints).
+   - Craft: 1px hairlines, 2px active left rails, crisp 4–6px architectural
+            corners, zero heavy shadows or glowing gradients.
    ============================================================ */
 
-@import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap');
 
-:root,
-.dark {
-  --geko-bg: #0a0b07;           /* page — warm near-black */
-  --geko-surface: #14160d;      /* raised: cards, code, secondary buttons */
-  --geko-surface-2: #101109;    /* subtle fills */
-  --geko-surface-hover: #191b10;
-  --geko-text: #f0f1e4;         /* primary text — warm off-white */
-  --geko-body: #c4c7b8;         /* body copy */
-  --geko-muted: #9a9d8a;        /* muted olive-gray */
-  --geko-accent: #789b33;       /* olive-lime (fills) */
-  --geko-link: #9dbf57;         /* readable olive-lime for text on dark (not neon) */
-  --geko-border: rgba(240, 241, 228, 0.09);
-  --geko-border-strong: rgba(240, 241, 228, 0.15);
-  --geko-radius: 10px;
-  --geko-mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace;
-  --geko-sans: 'Geist', ui-sans-serif, system-ui, sans-serif;
-  /* geko.sh's own curve (--ease-swift) — strong, intentional ease-out */
+:root {
+  --geko-canvas: #ffffff;
+  --geko-sidebar: #f6f6f3;
+  --geko-surface: #ffffff;
+  --geko-surface-alt: #fbf9f2;
+  --geko-code-bg: #f6f6f3;
+  --geko-code-header: #efeee8;
+  --geko-nav-hover: #efeee7;
+  --geko-nav-active: #eae9e1;
+
+  --geko-ink: #1f231b;
+  --geko-body: #3e4439;
+  --geko-muted: #6f7769;
+
+  --geko-accent: #2b7a4f;
+  --geko-accent-soft: #4c5a43;
+  --geko-accent-tint: rgba(43, 122, 79, 0.08);
+  --geko-fennel: #dde3cb;
+
+  --geko-cta-bg: #1f231b;
+  --geko-cta-hover: #353c2e;
+  --geko-cta-ink: #fbf9f2;
+
+  --geko-line: #dcddd4;
+  --geko-line-soft: #eaeae2;
+  --geko-line-strong: #c4c7bc;
+
+  --geko-radius-sm: 4px;
+  --geko-radius-md: 6px;
+  --geko-radius-lg: 8px;
+
+  --geko-display: 'Newsreader', Georgia, 'Times New Roman', serif;
+  --geko-sans: 'Instrument Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --geko-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
   --geko-ease: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-/* ---- kill AI-ish background decoration (grid / gradient) --- */
+html.dark,
+.dark {
+  --geko-canvas: #121411;
+  --geko-sidebar: #181a16;
+  --geko-surface: #1b1e18;
+  --geko-surface-alt: #20241d;
+  --geko-code-bg: #181a16;
+  --geko-code-header: #1e211b;
+  --geko-nav-hover: #20241d;
+  --geko-nav-active: #272b23;
+
+  --geko-ink: #f4f3ee;
+  --geko-body: #c4c8bc;
+  --geko-muted: #8a9084;
+
+  --geko-accent: #a7d088;
+  --geko-accent-soft: #b7d99c;
+  --geko-accent-tint: rgba(167, 208, 136, 0.12);
+  --geko-fennel: #26331f;
+
+  --geko-cta-bg: #b7d99c;
+  --geko-cta-hover: #c6e3ae;
+  --geko-cta-ink: #141612;
+
+  --geko-line: #2a2e26;
+  --geko-line-soft: #21241e;
+  --geko-line-strong: #3b4135;
+}
+
+/* ---- strip decorative background blobs / grids ----------- */
 [class*="bg-grid"],
 [class*="bg-gradient-to"][class*="inset-0"],
 [class*="radial-gradient"][class*="inset-0"] {
   display: none !important;
 }
 
-/* ---- base ------------------------------------------------- */
-html.dark,
+/* ---- base canvas & typography ----------------------------- */
+html,
 body {
-  background-color: var(--geko-bg);
-  color: var(--geko-text);
-  font-family: var(--geko-sans);
+  background-color: var(--geko-canvas) !important;
+  color: var(--geko-ink);
+  font-family: var(--geko-sans) !important;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
 
-/* headings — mono, tight tracking, warm white */
-h1, h2, h3, h4, h5, h6 {
-  font-family: var(--geko-mono);
-  color: var(--geko-text);
-  letter-spacing: -0.02em;
-  font-weight: 500;
+/* Editorial Newsreader serif for primary display headings */
+h1,
+h2 {
+  font-family: var(--geko-display) !important;
+  font-weight: 400 !important;
+  color: var(--geko-ink) !important;
+  letter-spacing: -0.025em !important;
 }
-h1 { letter-spacing: -0.04em; }
 
-/* body copy */
-.prose p, .prose li { color: var(--geko-body); }
+h1 {
+  line-height: 1.12 !important;
+}
 
-/* ---- links ------------------------------------------------ */
-.prose a,
+h2 {
+  line-height: 1.2 !important;
+  padding-top: 0.35rem;
+}
+
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--geko-sans) !important;
+  font-weight: 600 !important;
+  color: var(--geko-ink) !important;
+  letter-spacing: -0.015em;
+}
+
+/* Eyebrow / section kicker above page title */
+#header .eyebrow,
+[class*="eyebrow"] {
+  font-family: var(--geko-mono) !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.1em !important;
+  text-transform: uppercase !important;
+  color: var(--geko-accent) !important;
+}
+
+/* Prose comfort & measure */
+.prose,
+.prose p,
+.prose li {
+  font-family: var(--geko-sans) !important;
+}
+
+.prose {
+  font-size: 15.5px;
+  line-height: 1.68;
+}
+
+.prose p,
+.prose li {
+  color: var(--geko-body);
+}
+
+.prose strong {
+  color: var(--geko-ink);
+  font-weight: 600;
+}
+
+/* ---- links (hairline underline on hover) ------------------ */
+.prose a:not(.card),
 main a:not([class]) {
-  color: var(--geko-link);
-  text-decoration: none;
-  text-underline-offset: 3px;
-  transition: color 150ms var(--geko-ease);
-}
-.prose a:hover,
-main a:not([class]):hover {
-  color: #b3d072;
+  color: var(--geko-accent);
   text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--geko-accent) 35%, transparent);
+  text-underline-offset: 3px;
   text-decoration-thickness: 1px;
+  transition: color 150ms var(--geko-ease), text-decoration-color 150ms var(--geko-ease);
 }
 
-/* ---- keyboard focus (accessible, on-brand) --------------- */
+.prose a:not(.card):hover,
+main a:not([class]):hover {
+  color: var(--geko-ink);
+  text-decoration-color: var(--geko-ink);
+}
+
+/* ---- keyboard focus --------------------------------------- */
 a:focus-visible,
 button:focus-visible,
 [role="button"]:focus-visible,
 summary:focus-visible {
-  outline: 2px solid var(--geko-accent);
+  outline: 1.5px solid var(--geko-accent);
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: var(--geko-radius-sm);
 }
 
-/* ---- selection ------------------------------------------- */
+/* ---- selection -------------------------------------------- */
 ::selection {
-  background: rgba(120, 155, 51, 0.30);
-  color: #f4f6ea;
+  background: var(--geko-fennel);
+  color: var(--geko-ink);
 }
 
-/* ---- inline code ----------------------------------------- */
+/* ---- inline code ------------------------------------------ */
 :not(pre) > code {
   font-family: var(--geko-mono) !important;
-  background: var(--geko-surface) !important;
-  border: 1px solid var(--geko-border) !important;
-  color: #cfdcae !important;
-  border-radius: 6px !important;
-  padding: 0.12em 0.4em !important;
-  font-size: 0.86em !important;
-  font-weight: 400;
+  background: var(--geko-code-bg) !important;
+  border: 1px solid var(--geko-line) !important;
+  color: var(--geko-ink) !important;
+  border-radius: var(--geko-radius-sm) !important;
+  padding: 0.12em 0.38em !important;
+  font-size: 0.84em !important;
+  font-weight: 400 !important;
 }
 
-/* ---- code blocks (Mintlify .code-block) ------------------ */
-/* Style the REAL container. Its inner scroll layer already clips
-   to the radius, so we only retint bg + border and leave the
-   <pre> as a plain text layer (boxing the <pre> created a second,
-   mismatched rounded rectangle that clipped at the corners). */
+/* ---- code blocks (Stripe / Laravel clean framing) --------- */
 .code-block {
-  border-color: var(--geko-border) !important;
+  border: 1px solid var(--geko-line) !important;
+  border-radius: var(--geko-radius-md) !important;
   box-shadow: none !important;
+  overflow: hidden;
 }
-.code-block [class*="bg-codeblock"] {
-  background: var(--geko-surface) !important;
+
+.code-block [class*="bg-codeblock"],
+.code-block > div:last-child {
+  background: var(--geko-code-bg) !important;
 }
+
+.code-block > div:first-child:not(:last-child) {
+  background: var(--geko-code-header) !important;
+  border-bottom: 1px solid var(--geko-line) !important;
+}
+
 pre,
 pre.shiki,
 .prose pre,
 html.dark pre.shiki {
   font-family: var(--geko-mono) !important;
+  font-size: 13px !important;
+  line-height: 1.62 !important;
   background: transparent !important;
   border: 0 !important;
   border-radius: 0 !important;
 }
-pre code, pre .line { font-family: var(--geko-mono) !important; background: transparent !important; }
-/* press feedback on copy / AI toolbar buttons */
-.code-block button:active { transform: scale(0.9); }
 
-/* ---- cards (Mintlify <Card> = .card) --------------------- */
+pre code,
+pre .line {
+  font-family: var(--geko-mono) !important;
+  background: transparent !important;
+}
+
+.code-block button:active {
+  transform: scale(0.94);
+}
+
+/* ---- cards (<Card> — crisp 6px architectural framing) ----- */
 .card {
   background: var(--geko-surface) !important;
-  border-color: var(--geko-border) !important;
+  border: 1px solid var(--geko-line) !important;
+  border-radius: var(--geko-radius-md) !important;
   box-shadow: none !important;
-  transition: border-color 180ms var(--geko-ease),
-              background-color 180ms var(--geko-ease),
-              transform 180ms var(--geko-ease) !important;
+  transition: border-color 160ms var(--geko-ease),
+              background-color 160ms var(--geko-ease),
+              transform 140ms var(--geko-ease) !important;
 }
+
 @media (hover: hover) and (pointer: fine) {
   .card:hover {
-    border-color: rgba(120, 155, 51, 0.42) !important;
-    background: var(--geko-surface-hover) !important;
+    border-color: var(--geko-accent-soft) !important;
+    background: var(--geko-surface-alt) !important;
   }
 }
-.card:active { transform: scale(0.99); }
 
-/* ---- callouts / Note, Tip, Warning, Info ----------------- */
+.card:active {
+  transform: scale(0.992);
+}
+
+.card svg {
+  color: var(--geko-accent) !important;
+}
+
+/* ---- callouts (Note, Tip, Warning, Info) ------------------ */
 .prose blockquote,
 div[class*="callout"] {
-  background: var(--geko-surface-2) !important;
-  border: 1px solid var(--geko-border) !important;
+  background: var(--geko-surface-alt) !important;
+  border: 1px solid var(--geko-line) !important;
   border-left: 2px solid var(--geko-accent) !important;
-  border-radius: var(--geko-radius) !important;
-  color: var(--geko-body);
+  border-radius: var(--geko-radius-md) !important;
+  color: var(--geko-body) !important;
   box-shadow: none !important;
 }
-.prose blockquote p { color: var(--geko-body); }
-/* recolor the default blue Note icon to muted olive */
-div[class*="callout"] svg { color: var(--geko-accent) !important; fill: var(--geko-accent) !important; }
 
-/* ---- tables ---------------------------------------------- */
-.prose table { border-color: var(--geko-border) !important; }
+.prose blockquote p,
+div[class*="callout"] p,
+div[class*="callout"] li,
+div[class*="callout"] span {
+  color: var(--geko-body) !important;
+}
+
+div[class*="callout"] a {
+  color: var(--geko-accent) !important;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--geko-accent) 40%, transparent);
+  text-underline-offset: 3px;
+}
+
+div[class*="callout"] svg {
+  color: var(--geko-accent) !important;
+}
+
+/* ---- tables (sharp hairline rows) ------------------------- */
+main table,
+.prose table {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  border-color: var(--geko-line) !important;
+  font-size: 13.5px;
+}
+
+main th,
+main td,
+.prose th,
+.prose td {
+  padding: 0.55rem 0.65rem !important;
+}
+
 .prose thead,
 .prose th {
-  font-family: var(--geko-mono);
-  color: var(--geko-text);
-  border-color: var(--geko-border-strong) !important;
-  letter-spacing: -0.01em;
-  font-weight: 500;
+  font-family: var(--geko-mono) !important;
+  font-size: 12px !important;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--geko-muted) !important;
+  border-color: var(--geko-line-strong) !important;
+  font-weight: 500 !important;
 }
-.prose td,
-.prose tr { border-color: var(--geko-border) !important; }
 
-/* ---- sidebar / nav --------------------------------------- */
+.prose td,
+.prose tr {
+  border-color: var(--geko-line) !important;
+}
+
+/* ---- sidebar (Laravel / Tailwind 2px active left rail) ---- */
+#sidebar,
+aside#sidebar-content {
+  border-color: var(--geko-line) !important;
+}
+
+#sidebar .sidebar-group-header,
+#sidebar h5,
+.sidebar-title {
+  font-family: var(--geko-mono) !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.08em !important;
+  color: var(--geko-muted) !important;
+}
+
 #sidebar a,
 #navigation-items a {
   color: var(--geko-muted);
-  transition: color 140ms var(--geko-ease), background-color 140ms var(--geko-ease);
+  border-radius: var(--geko-radius-sm) !important;
+  border-left: 2px solid transparent;
+  transition: color 140ms var(--geko-ease),
+              background-color 140ms var(--geko-ease),
+              border-color 140ms var(--geko-ease);
 }
-#sidebar a:hover { color: var(--geko-text); }
-/* active nav item — subtle olive tint, not a loud solid pill */
+
+#sidebar a:hover,
+#navigation-items a:hover {
+  color: var(--geko-ink);
+  background-color: var(--geko-nav-hover);
+}
+
 #sidebar a[aria-current="page"],
 #sidebar a[data-active="true"],
 #sidebar a.active,
 aside a[aria-current="page"],
-nav a[aria-current="page"],
 #navigation-items a[aria-current="page"] {
-  background-color: rgba(120, 155, 51, 0.14) !important;
-  color: #d0e0a4 !important;
+  background-color: var(--geko-nav-active) !important;
+  border-left-color: var(--geko-accent) !important;
+  color: var(--geko-ink) !important;
+  font-weight: 500 !important;
 }
-/* group / section labels — mono, tracked */
-#sidebar .sidebar-group-header,
-#sidebar h5,
-.sidebar-title {
-  font-family: var(--geko-mono);
-  letter-spacing: 0.04em;
+
+/* ---- right "On this page" TOC rail ------------------------ */
+#table-of-contents a {
   color: var(--geko-muted);
+  border-left: 1px solid var(--geko-line);
+  padding-left: 12px !important;
+  transition: color 140ms var(--geko-ease), border-color 140ms var(--geko-ease);
 }
 
-/* ---- navbar / topbar borders ----------------------------- */
-#navbar, #topbar { border-color: var(--geko-border) !important; }
+#table-of-contents a:hover {
+  color: var(--geko-ink);
+}
 
-/* primary CTA — muted olive-lime fill, dark text, mono, press feedback */
+#table-of-contents a[aria-current="true"],
+#table-of-contents a.text-primary,
+#table-of-contents a[data-active="true"] {
+  color: var(--geko-accent) !important;
+  border-left: 2px solid var(--geko-accent) !important;
+  font-weight: 500;
+}
+
+/* ---- navbar / topbar -------------------------------------- */
+#navbar,
+#topbar {
+  background-color: color-mix(in srgb, var(--geko-canvas) 92%, transparent) !important;
+  backdrop-filter: blur(10px);
+  border-color: var(--geko-line) !important;
+}
+
+/* Primary CTA — Umber in Light, Botanical Sage in Dark */
 #navbar a[class*="primary"],
 a[class*="bg-primary"],
 .btn-primary {
-  background: var(--geko-accent) !important;
-  color: #0a0b06 !important;
-  border-radius: 8px !important;
-  font-family: var(--geko-mono);
-  font-weight: 500;
+  background: var(--geko-cta-bg) !important;
+  color: var(--geko-cta-ink) !important;
+  border-radius: var(--geko-radius-md) !important;
+  font-family: var(--geko-sans) !important;
+  font-weight: 500 !important;
+  font-size: 13.5px !important;
   box-shadow: none !important;
-  transition: background-color 160ms var(--geko-ease), transform 140ms var(--geko-ease) !important;
+  transition: background-color 150ms var(--geko-ease), transform 140ms var(--geko-ease) !important;
 }
+
 #navbar a[class*="primary"]:hover,
-.btn-primary:hover { background: #86ac3b !important; }
+a[class*="bg-primary"]:hover,
+.btn-primary:hover {
+  background: var(--geko-cta-hover) !important;
+}
+
 #navbar a[class*="primary"]:active,
 a[class*="bg-primary"]:active,
-.btn-primary:active { transform: scale(0.97); }
+.btn-primary:active {
+  transform: scale(0.98);
+}
 
-/* ---- search bar ------------------------------------------ */
+/* ---- search bar ------------------------------------------- */
 #search-bar-entry,
 button[id*="search"] {
   background: var(--geko-surface) !important;
-  border: 1px solid var(--geko-border) !important;
-  border-radius: 8px !important;
-  font-family: var(--geko-mono);
+  border: 1px solid var(--geko-line) !important;
+  border-radius: var(--geko-radius-md) !important;
+  font-family: var(--geko-sans) !important;
+  color: var(--geko-muted) !important;
+  box-shadow: none !important;
+}
+
+#search-bar-entry:hover,
+button[id*="search"]:hover {
+  border-color: var(--geko-line-strong) !important;
+}
+
+/* ---- tabs (bottom hairline indicator) --------------------- */
+[role="tablist"] {
+  border-color: var(--geko-line) !important;
+}
+
+[role="tab"][aria-selected="true"],
+[role="tab"][data-state="active"] {
+  color: var(--geko-ink) !important;
+  border-color: var(--geko-accent) !important;
+}
+
+/* ---- footer ----------------------------------------------- */
+footer {
+  border-color: var(--geko-line) !important;
   color: var(--geko-muted);
 }
 
-/* ---- footer ---------------------------------------------- */
-footer { border-color: var(--geko-border) !important; color: var(--geko-muted); }
-
-/* ---- scrollbar ------------------------------------------- */
-* { scrollbar-width: thin; scrollbar-color: rgba(240, 241, 228, 0.12) transparent; }
-*::-webkit-scrollbar { width: 10px; height: 10px; }
-*::-webkit-scrollbar-thumb {
-  background: rgba(240, 241, 228, 0.12);
-  border-radius: 8px;
-  border: 2px solid transparent;
-  background-clip: content-box;
+/* ---- scrollbar -------------------------------------------- */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--geko-line-strong) transparent;
 }
-*::-webkit-scrollbar-thumb:hover { background: rgba(240, 241, 228, 0.22); background-clip: content-box; }
 
-/* ---- reduced motion: keep color transitions, drop movement --- */
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--geko-line-strong);
+  border-radius: 99px;
+}
+
+/* ---- reduced motion --------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
-  *:active { transform: none !important; }
+  *:active {
+    transform: none !important;
+  }
 }
