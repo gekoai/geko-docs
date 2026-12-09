@@ -101,13 +101,14 @@ Measured on the live API — Google Cloud Run, one NVIDIA L4, `europe-west4` —
 | | |
 | --- | --- |
 | warm latency, 4 s clip (server time) | **~0.2 s** — about 18× real time |
-| one GPU, 8 requests in flight | **55–93× real time** |
+| one GPU, 8 requests in flight | **65–96× real time** |
 | cold start (first request after idle) | **~20 s** (measured 19 s) |
-| our GPU cost at that throughput | **~$0.013 per audio-hour** |
+| our GPU cost at that throughput | **~$0.011 per audio-hour** |
 
 You pay $0.36/audio-hour — see [billing](/billing). Moving hosts did not move accuracy: re-scored
-on the new hosting, KSC2 telephony came out at **9.40%** WER against the 9.41% above, with
-99.4% of 6,733 transcripts identical to the shipped model's.
+on the new hosting, KSC2 telephony came out at **9.40%** WER against the 9.41% above, FLEURS Kazakh
+at **8.40%** (8.39%) and FLEURS Russian at **7.65%** (7.65%), with 97.9–99.5% of transcripts
+identical to the shipped model's.
 
 ## what we have not measured
 

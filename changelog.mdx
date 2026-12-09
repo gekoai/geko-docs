@@ -20,7 +20,8 @@ The SDK follows [semantic versioning](https://semver.org). The authoritative SDK
 - **`?url=` fetches are stricter and no longer block.** The URL must be a public `http(s)` address — redirects are followed only while they stay public — and the file can be up to **512 MiB**; private or internal addresses are refused with `400`. The download now runs off the request loop, so a slow URL no longer holds up other requests.
 - **Streaming handshake refusals carry a real status**: `401` (bad key), `402` (no credits), `503` (auth backend down) — previously a bare `403`. If the streaming backend can't be reached, the socket is accepted and closed with code `1013` (`stream backend unavailable, retry`). Session end reasons are unchanged: `stop`, `idle`, `session_limit`. See [streaming](/stt/streaming#when-the-handshake-is-refused).
 - **Hosted in `europe-west4` (Netherlands)**, closer to Kazakhstan than the previous US hosting.
-- **Same models, re-verified on the new hosting.** A full scorecard of the live deployment matched what shipped: KSC2 telephony **9.40% WER** (published 9.41%), and streaming finals at **238 ms p50 / 266 ms p95** measured in-region.
+- **Same models, re-verified on the new hosting.** A full scorecard of the live deployment matched what shipped: KSC2 telephony **9.40% WER** (published 9.41%), FLEURS Kazakh **8.40%** (8.39%), FLEURS Russian **7.65%** (7.65%), and streaming finals at **238 ms p50 / 266 ms p95** measured in-region.
+- **Clips up to 30 s are transcribed whole.** Audio between 20 and 30 s used to be split at a pause before decoding; it now goes through in one pass, as in our published evaluation, so the model keeps the context across what used to be the cut. On FLEURS Kazakh (a fifth of its clips are over 20 s) that brought transcripts back to 97.9% identical with the shipped model's, from 92%. Longer audio is still split at pauses, into pieces of up to 30 s.
 
 ## API — streaming finals: faster, and without the jitter
 
