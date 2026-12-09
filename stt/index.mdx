@@ -80,7 +80,7 @@ curl -X POST "https://api.geko.sh/v1/transcribe?url=https://example.com/call.mp3
 ```
 </CodeGroup>
 
-Uploads are capped at **32 MiB** per request body (about 17 minutes of 16 kHz WAV) — anything larger is refused with `413`. For long recordings, send `?url=` instead and the server fetches the file itself.
+Uploads are capped at **32 MiB** per request body (about 17 minutes of 16 kHz WAV) — anything larger is refused with `413`. For long recordings, send `?url=` instead and the server fetches the file itself. The URL must be a public `http(s)` address — redirects are followed only while they stay public — and the file can be up to **512 MiB**; private or internal addresses are refused with `400`.
 
 ## what comes back
 
@@ -123,7 +123,7 @@ This is the whole architectural bet, and it is why Seta is not built on Whisper.
 | **Channels** | any; downmixed to mono |
 | **Max duration** | **2 hours** per request (longer returns `413` — split it) |
 | **Max upload** | **32 MiB** request body (larger returns `413` — use `?url=` instead) |
-| **Long audio** | split automatically at pauses, not mid-word |
+| **Long audio** | clips up to **30 s** are transcribed whole; longer audio is split at pauses into pieces of up to 30 s, never mid-word |
 
 Telephony audio is fine: on simulated 8 kHz G.711 μ-law, accuracy drops only **8% relative** (8.71% → 9.41% WER), versus the 30–80% typical for models not adapted to narrowband.
 
@@ -145,7 +145,7 @@ Out of credits returns **HTTP 402** on *both* products, since it is one balance.
 
 ## latency and cold starts
 
-Warm, a short clip transcribes in **~0.15 s** (about 18× real time). The GPU scales to zero when idle, so the **first** request after a quiet period pays a cold start of **~20 s** — the model loads and warms up before serving, so that first answer then comes back at warm speed. Send [`POST /v1/warm`](/limits#cold-starts) ahead of a latency-sensitive session to pay it early; for a demo or a call window, you can also ask us to pin a warm container.
+Warm, a 4 s clip transcribes in **~0.2 s** of server time (about 18× real time). The GPU scales to zero when idle, so the **first** request after a quiet period pays a cold start of **~20 s** — the model loads and warms up before serving, so that first answer then comes back at warm speed. Send [`POST /v1/warm`](/limits#cold-starts) ahead of a latency-sensitive session to pay it early; for a demo or a call window, you can also ask us to pin a warm container.
 
 <CardGroup cols={2}>
   <Card title="Live streaming" icon="tower-broadcast" href="/stt/streaming">

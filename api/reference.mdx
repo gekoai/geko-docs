@@ -60,7 +60,7 @@ The GPUs scale to zero when idle. The first request after a quiet period takes *
 ## Conventions
 
 - **Audio out.** Synthesis returns raw **WAV** — `audio/wav`, 24 kHz, 16-bit PCM, mono. The `X-Tokay-Chars` response header reports the billed character count.
-- **Audio in.** Transcription takes raw bytes as `application/octet-stream` with an `x-filename` header, or a `?url=` query param the server fetches. Request bodies over **32 MiB** are refused with `413` — for anything bigger, use `?url=`. Responses report billing in `X-Seta-Audio-Seconds` and `X-Seta-Credits`.
+- **Audio in.** Transcription takes raw bytes as `application/octet-stream` with an `x-filename` header, or a `?url=` query param the server fetches. Request bodies over **32 MiB** are refused with `413` — for anything bigger, use `?url=`. The URL must be a public `http(s)` address — redirects are followed only while they stay public — and the file can be up to **512 MiB**; private or internal addresses are refused with `400`. Responses report billing in `X-Seta-Audio-Seconds` and `X-Seta-Credits`.
 - **JSON in.** Synthesis sends `Content-Type: application/json`.
 - **Streaming.** `POST /v1/tts/stream` returns `application/octet-stream` framed as `wav-frames-v1`: a 4-byte big-endian length, then that many bytes of one complete WAV, repeated. See the [streaming guide](/tts/streaming).
 - **OpenAI-compatible.** `POST /v1/audio/speech` accepts OpenAI's speech shape ([details](/tts/openai)); `POST /v1/audio/transcriptions` accepts OpenAI's transcription shape ([details](/stt/openai)).
@@ -98,7 +98,7 @@ Errors come back as JSON with a `detail` string and the matching HTTP status:
 
 | Status | Meaning | Retried? |
 | --- | --- | --- |
-| `400` | Bad request — missing `text`, malformed body, or an invalid value. | No |
+| `400` | Bad request — missing `text`, malformed body, an invalid value, or a `?url=` that isn't a public `http(s)` address or can't be fetched. | No |
 | `401` | Missing or invalid API key. | No |
 | `402` | Out of credits — top up in the console. Affects both directions. | No |
 | `404` | Unknown model or voice. | No |

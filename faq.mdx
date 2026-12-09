@@ -27,7 +27,7 @@ description: "common questions and fixes."
 </Accordion>
 
 <Accordion title="I'm getting 413 on a transcription">
-  Either the audio is longer than the **2 hour** per-request cap — split it and send the pieces — or the upload is over **32 MiB**. For a big file, host it somewhere reachable and pass `?url=<audio url>` (SDK: `transcribe({ url })`); the server fetches it, so nothing large has to travel through your request. Within the 2-hour cap, long audio is chunked automatically at pauses, so you don't need to split for quality reasons. See [Limits](/limits).
+  Either the audio is longer than the **2 hour** per-request cap — split it and send the pieces — or the upload is over **32 MiB**. For a big file, host it somewhere reachable and pass `?url=<audio url>` (a public `http(s)` URL, up to 512 MiB) (SDK: `transcribe({ url })`); the server fetches it, so nothing large has to travel through your request. Within the 2-hour cap, long audio is chunked automatically at pauses, so you don't need to split for quality reasons. See [Limits](/limits).
 </Accordion>
 
 <Accordion title="I'm getting 503 'auth backend unavailable'">
