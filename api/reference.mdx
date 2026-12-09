@@ -5,46 +5,62 @@ description: "base URLs, auth, conventions, and errors for the geko HTTP API."
 
 geko is a plain JSON + `audio/wav` API — call it from any language. Each endpoint has its own page with request/response schemas and a **Try it** playground you can run right here in the docs (the catalog endpoints work without a key).
 
-## Base URLs
+## Base URL
 
-Text-to-speech and speech-to-text are two separately scaled GPU services, so they answer on **two hosts**:
+Every product answers on **one host**:
 
-| Direction | Base URL |
-| --- | --- |
-| **Text-to-speech** | `https://geko--tokay-serve-web.modal.run` |
-| **Speech-to-text** | `https://geko--seta-serve-transcriber-api.modal.run` |
+```
+https://api.geko.sh
+```
+
+Live streaming transcription is the same host over WebSocket: `wss://api.geko.sh/v1/stream` ([details](/stt/streaming)). Behind it, synthesis and transcription run on separate GPU services in `europe-west4` (Netherlands); the front door routes each path to the right one, so you never need to know which.
 
 <Note>
-  The [SDK](/sdk/typescript) hides this split — one client, one key, and `geko.tts.*` / `geko.stt.*` route to the right host. You only need the table above when calling raw HTTP. Each endpoint page below is pinned to its correct host, so the playgrounds work as-is.
+  The old `*.modal.run` hosts were retired on 2026-12-09 and no longer answer. Paths are unchanged — swap the host and you're done. See the [changelog](/changelog).
 </Note>
 
 ## Authentication
 
-Every billable endpoint takes a bearer token — the **same key** on both hosts:
+Every billable endpoint takes a bearer token — the **same key** for everything:
 
 ```
 Authorization: Bearer sk-tokay-...
 ```
 
-| Endpoint | Host | Auth |
-| --- | --- | --- |
-| `POST /v1/tts` | TTS | required |
-| `POST /v1/tts/stream` | TTS | required |
-| `POST /v1/audio/speech` | TTS | required |
-| `POST /v1/transcribe` | STT | required |
-| `POST /v1/audio/transcriptions` | STT | required |
-| `GET /v1/models`, `/v1/voices`, `/health` | TTS | **open** |
+| Endpoint | Auth |
+| --- | --- |
+| `POST /v1/tts` | required |
+| `POST /v1/tts/stream` | required |
+| `POST /v1/audio/speech` | required |
+| `POST /v1/transcribe` | required |
+| `POST /v1/audio/transcriptions` | required |
+| `GET /v1/stream` (WebSocket) | required — header or `?key=` |
+| `POST /v1/warm` | required (not billed) |
+| `GET /v1/models`, `/v1/voices`, `/health` | **open** |
 
-The `GET` catalog endpoints are **open** — no key — so docs, playgrounds, and voice pickers render without one. Create keys in the [console](https://app.geko.sh); see [Authentication](/authentication) for handling them safely.
+The `GET` catalog endpoints are **open** — no key — so docs, playgrounds, and voice pickers render without one. They are answered by the front door itself and **never wake a GPU**. Create keys in the [console](https://app.geko.sh); see [Authentication](/authentication) for handling them safely.
 
-<Warning>
-  Both hosts serve a `GET /v1/models`, and they return **different shapes**. The TTS host lists synthesis models and their voices; the STT host lists transcription models with `languages`, `code_switching`, and `credits_per_audio_second`. The reference page below documents the TTS shape — for the STT one, use [`geko.stt.models()`](/sdk/typescript).
-</Warning>
+**One model list.** `GET /v1/models` returns every product in one `data` array. Each entry has `id`, `name` and `task` — `"tts"` or `"transcription"` — so filter on `task`. Synthesis entries also carry `lang`, `sample_rate`, `voices` and `default_voice`; transcription entries carry `languages`, `code_switching` and `credits_per_audio_second`.
+
+```json
+{
+  "data": [
+    { "id": "tokay-kk-v1", "name": "tokay-kk-v1", "task": "tts", "object": "model",
+      "lang": "kk", "sample_rate": 24000, "voices": ["Aigerim", "…"], "default_voice": "Aigerim" },
+    { "id": "seta-kk-ru-v2", "name": "seta-kk-ru-v2", "task": "transcription", "object": "model",
+      "languages": ["kk", "ru"], "code_switching": true, "credits_per_audio_second": 2.5 }
+  ]
+}
+```
+
+## Cold starts and `/v1/warm`
+
+The GPUs scale to zero when idle. The first request after a quiet period takes **~20 s** (model load and warm-up); after that, warm latency applies. Before a latency-sensitive session, send `POST /v1/warm` with your key: it wakes both GPU services and answers `202 {"warming": ["tts", "stt"]}` immediately. See [Cold starts](/limits#cold-starts).
 
 ## Conventions
 
 - **Audio out.** Synthesis returns raw **WAV** — `audio/wav`, 24 kHz, 16-bit PCM, mono. The `X-Tokay-Chars` response header reports the billed character count.
-- **Audio in.** Transcription takes raw bytes as `application/octet-stream` with an `x-filename` header, or a `?url=` query param the server fetches. Responses report billing in `X-Seta-Audio-Seconds` and `X-Seta-Credits`.
+- **Audio in.** Transcription takes raw bytes as `application/octet-stream` with an `x-filename` header, or a `?url=` query param the server fetches. Request bodies over **32 MiB** are refused with `413` — for anything bigger, use `?url=`. The URL must be a public `http(s)` address — redirects are followed only while they stay public — and the file can be up to **512 MiB**; private or internal addresses are refused with `400`. Responses report billing in `X-Seta-Audio-Seconds` and `X-Seta-Credits`.
 - **JSON in.** Synthesis sends `Content-Type: application/json`.
 - **Streaming.** `POST /v1/tts/stream` returns `application/octet-stream` framed as `wav-frames-v1`: a 4-byte big-endian length, then that many bytes of one complete WAV, repeated. See the [streaming guide](/tts/streaming).
 - **OpenAI-compatible.** `POST /v1/audio/speech` accepts OpenAI's speech shape ([details](/tts/openai)); `POST /v1/audio/transcriptions` accepts OpenAI's transcription shape ([details](/stt/openai)).
@@ -82,11 +98,12 @@ Errors come back as JSON with a `detail` string and the matching HTTP status:
 
 | Status | Meaning | Retried? |
 | --- | --- | --- |
-| `400` | Bad request — missing `text`, malformed body, or an invalid value. | No |
+| `400` | Bad request — missing `text`, malformed body, an invalid value, or a `?url=` that isn't a public `http(s)` address or can't be fetched. | No |
 | `401` | Missing or invalid API key. | No |
+| `402` | Out of credits — top up in the console. Affects both directions. | No |
 | `404` | Unknown model or voice. | No |
-| `413` | Audio longer than 2 hours (transcription only). | No |
-| `429` | Out of credits — top up in the console. Affects both directions. | No |
-| `503` | Auth backend temporarily unavailable (transient). | Yes |
+| `413` | Audio longer than 2 hours, or a request body over 32 MiB — send `?url=` instead (transcription only). | No |
+| `429` | Busy — no GPU capacity free in time. Not processed, not billed. | Yes — back off, honor `Retry-After` |
+| `503` | Auth backend or a GPU service temporarily unavailable (transient). | Yes |
 
 See [Errors & retries](/sdk/errors) for the SDK's error types and retry behavior.

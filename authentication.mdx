@@ -19,12 +19,14 @@ Create and manage keys in the [Geko console](https://app.geko.sh). A key is show
 | --- | --- |
 | `POST /v1/tts`, `/v1/tts/stream`, `/v1/audio/speech` | required |
 | `POST /v1/transcribe`, `/v1/audio/transcriptions` | required |
+| `wss://…/v1/stream` (live transcription) | required — header or `?key=` |
+| `POST /v1/warm` | required |
 | `GET /v1/models`, `/v1/voices`, `/health` | **open** — no key |
 
 The catalog endpoints are open so docs, playgrounds, and voice pickers can render without one.
 
 <Note>
-  Text-to-speech and speech-to-text are separately scaled GPU services, so they answer on **two hosts** — but on the same credentials. The [SDK](/sdk/typescript) hides the split entirely; if you're calling raw HTTP, see [the API reference](/api/reference) for which base URL serves which endpoint.
+  Everything answers on one base URL, `https://api.geko.sh` — synthesis, transcription, and streaming alike, on the same credentials. See [the API reference](/api/reference).
 </Note>
 
 ## With the SDK
@@ -59,7 +61,13 @@ The API sends permissive CORS headers, so a browser *can* call it cross-origin �
 
 ## Quotas & billing
 
-Keys are metered per organization. If you run out of credits, **both** products return **HTTP 429** with a `detail` explaining you're out — it's one balance, so synthesis and transcription stop together. Top up in the console. The SDK surfaces this as a `GekoError` (`status === 429`) and does **not** retry it (a retry can't create credits). See [Errors & retries](/sdk/errors).
+Keys are metered per organization. If you run out of credits, **both** products return **HTTP 402** with a `detail` explaining you're out — it's one balance, so synthesis and transcription stop together. Top up in the console. The SDK surfaces this as a `GekoError` (`status === 402`) and does **not** retry it (a retry can't create credits). See [Errors & retries](/sdk/errors).
+
+| Status | Meaning |
+| --- | --- |
+| `401` | Missing or invalid API key. |
+| `402` | Out of credits — top up in the [console](https://app.geko.sh). |
+| `503` | The key couldn't be checked because the auth backend is briefly unavailable. Transient — retry. |
 
 ## Rotating a key
 
@@ -75,7 +83,7 @@ Revoke a key in the console and issue a new one. Revocation takes effect within 
     The typed client that reads your key from the environment.
   </Card>
   <Card title="Errors & retries" icon="shield-check" href="/sdk/errors">
-    Handle 401, 429, and transient failures cleanly.
+    Handle 401, 402, and transient failures cleanly.
   </Card>
   <Card title="Billing & credits" icon="credit-card" href="/billing">
     How usage is metered and what running out looks like.

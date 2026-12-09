@@ -3,7 +3,7 @@ title: "errors & retries"
 description: "typed errors, automatic retries, timeouts, and cancellation."
 ---
 
-The SDK throws two error types, and retries transient failures automatically. Both apply identically to `tts.*` and `stt.*` — same credentials, same retry policy, two hosts.
+The SDK throws two error types, and retries transient failures automatically. Both apply identically to `tts.*` and `stt.*` — same credentials, same retry policy, one host (`https://api.geko.sh`).
 
 ## Error types
 
@@ -54,12 +54,13 @@ Thrown **before any request** for argument mistakes the SDK can catch locally �
 | `400` | Bad request (empty `text`, unknown value, or `srt`/`vtt` on transcription). | No |
 | `401` | Missing or invalid API key. | No |
 | `404` | Unknown model or voice. | No |
-| `413` | Audio longer than **2 hours** — split it. Transcription only. | No |
-| `429` | Out of credits — top up in the console. | **No** (a retry can't create credits) |
+| `402` | Out of credits — top up in the console. | **No** (a retry can't create credits) |
+| `413` | Audio longer than **2 hours**, or an upload over **32 MiB** — split it, or pass `url` so the server fetches it. Transcription only. | No |
+| `429` | Busy — no GPU capacity was free in time. Not processed, not billed. | No — safe for you to retry with backoff, honoring `Retry-After` |
 | `408` `409` `500` `502` `503` `504` | Transient / server-side. | **Yes** |
 | network / timeout | No response received. | **Yes** |
 
-`429` applies to **both** products at once — it's [one balance](/billing), so synthesis and transcription stop together.
+`402` applies to **both** products at once — it's [one balance](/billing), so synthesis and transcription stop together. (Before 2026-12-09 the API answered out-of-credits with `429`; it is now always `402`, and `429` only ever means "busy".)
 
 ## Automatic retries
 
@@ -107,7 +108,7 @@ A user-triggered `abort()` propagates as-is (it is **not** retried or wrapped). 
     Request limits, formats, and cold starts.
   </Card>
   <Card title="Billing & credits" icon="credit-card" href="/billing">
-    Why 429 means out of credits, and how to top up.
+    Why 402 means out of credits, and how to top up.
   </Card>
   <Card title="FAQ & troubleshooting" icon="book-open" href="/faq">
     Common status codes and quick fixes.

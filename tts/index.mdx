@@ -42,7 +42,7 @@ await writeFile("hello.wav", Buffer.from(audio)); // ArrayBuffer of WAV bytes
 ```
 
 ```bash curl
-curl -X POST "https://geko--tokay-serve-web.modal.run/v1/tts" \
+curl -X POST "https://api.geko.sh/v1/tts" \
   -H "Authorization: Bearer $GEKO_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"text":"Сәлеметсіз бе!","voice":"Aigerim"}' \
@@ -53,7 +53,7 @@ curl -X POST "https://geko--tokay-serve-web.modal.run/v1/tts" \
 import os, requests
 
 res = requests.post(
-    "https://geko--tokay-serve-web.modal.run/v1/tts",
+    "https://api.geko.sh/v1/tts",
     headers={"Authorization": f"Bearer {os.environ['GEKO_API_KEY']}"},
     json={"text": "Сәлеметсіз бе!", "voice": "Aigerim"},
 )
@@ -108,13 +108,13 @@ See [playing & saving audio](/tts/playing-audio) for turning those bytes into fi
 
 Roughly **$1 ≈ 25,000 characters ≈ 30 minutes** of speech, since Kazakh runs about 14 characters per second of audio. Streaming and the OpenAI-compatible endpoint bill identically — delivery changes, price doesn't.
 
-Same credit pool as speech-to-text, so running dry returns **HTTP 429** on both products. The catalog endpoints (`/v1/models`, `/v1/voices`, `/health`) are open and free.
+Same credit pool as speech-to-text, so running dry returns **HTTP 402** on both products. The catalog endpoints (`/v1/models`, `/v1/voices`, `/health`) are open and free.
 
 ## latency and cold starts
 
-The GPU scales to zero when idle, so the **first** request after a quiet period pays a cold start of tens of seconds; calls within the next few minutes are fast. The SDK's default **120 s** timeout is sized for exactly this.
+The GPU scales to zero when idle, so the **first** request after a quiet period pays a cold start of **~20 s** (model load and warm-up); calls within the next few minutes are fast. The SDK's default **120 s** timeout is sized for exactly this.
 
-Three things cut perceived latency: drop `nfe` to `16`, use [`tts.stream()`](/tts/streaming) so audio starts after sentence one instead of the full render, and keep a container warm with a periodic `geko.health()` if your traffic is bursty.
+Three things cut perceived latency: drop `nfe` to `16`, use [`tts.stream()`](/tts/streaming) so audio starts after sentence one instead of the full render, and send [`POST /v1/warm`](/limits#cold-starts) ahead of a latency-sensitive session so nobody waits on the cold start.
 
 <CardGroup cols={2}>
   <Card title="Voices" icon="waveform-lines" href="/tts/voices">

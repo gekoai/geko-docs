@@ -11,7 +11,7 @@ POST /v1/audio/transcriptions
 ```
 
 <Note>
-  This page is the **transcription** shim (`audio.transcriptions`). For the synthesis shim that replaces OpenAI's TTS — `audio.speech`, on a different host — see [text-to-speech → OpenAI compatibility](/tts/openai).
+  This page is the **transcription** shim (`audio.transcriptions`). For the synthesis shim that replaces OpenAI's TTS — `audio.speech`, on the same host — see [text-to-speech → OpenAI compatibility](/tts/openai).
 </Note>
 
 ## the whole migration
@@ -22,8 +22,8 @@ import OpenAI from "openai";
 import { createReadStream } from "node:fs";
 
 const openai = new OpenAI({
-  apiKey: process.env.GEKO_API_KEY,                                    // sk-tokay-…
-  baseURL: "https://geko--seta-serve-transcriber-api.modal.run/v1",    // ← the only change
+  apiKey: process.env.GEKO_API_KEY,     // sk-tokay-…
+  baseURL: "https://api.geko.sh/v1",    // ← the only change
 });
 
 const { text } = await openai.audio.transcriptions.create({
@@ -37,7 +37,7 @@ from openai import OpenAI
 
 client = OpenAI(
     api_key=os.environ["GEKO_API_KEY"],
-    base_url="https://geko--seta-serve-transcriber-api.modal.run/v1",  # ← the only change
+    base_url="https://api.geko.sh/v1",  # ← the only change
 )
 
 text = client.audio.transcriptions.create(
@@ -47,7 +47,7 @@ text = client.audio.transcriptions.create(
 ```
 
 ```bash curl
-curl -X POST "https://geko--seta-serve-transcriber-api.modal.run/v1/audio/transcriptions" \
+curl -X POST "https://api.geko.sh/v1/audio/transcriptions" \
   -H "Authorization: Bearer $GEKO_API_KEY" \
   -F file=@call.wav \
   -F model=seta-kk-ru-v2
@@ -55,6 +55,8 @@ curl -X POST "https://geko--seta-serve-transcriber-api.modal.run/v1/audio/transc
 </CodeGroup>
 
 For Kazakh that swap is worth **8.71% WER instead of 44.95%** — see [accuracy](/stt/accuracy).
+
+Uploads are capped at **32 MiB**. For a bigger file, call [`POST /v1/transcribe?url=`](/stt) instead and let the server fetch it.
 
 ## parameter compatibility
 

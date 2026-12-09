@@ -86,7 +86,7 @@ for await (const wav of geko.tts.stream({ text: longText, voice: "Aigerim" })) {
 ```python Python (requests)
 import os, struct, requests
 
-url = "https://geko--tokay-serve-web.modal.run/v1/tts/stream"
+url = "https://api.geko.sh/v1/tts/stream"
 headers = {
     "Authorization": f"Bearer {os.environ['GEKO_API_KEY']}",
     "Content-Type": "application/json",

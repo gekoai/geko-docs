@@ -95,17 +95,20 @@ KSC2 is explicitly a Kazakh–Russian **code-switching** corpus, with intra-word
 
 ## speed and cost
 
-Measured on an A10, which is the best $/audio-hour for this model:
+Measured on the live API — Google Cloud Run, one NVIDIA L4, `europe-west4` — by the geko scorecard
+(December 2026), which sends the test sets through `https://api.geko.sh` exactly as a customer would:
 
 | | |
 | --- | --- |
-| warm latency (2 s clip) | **0.151 s** |
-| real-time factor (6 s clip) | 0.0249 — **40× real time** |
-| batch 32 throughput | **377× real time** |
-| cold start, end to end | ~31 s (model load 14.8 s) |
-| our GPU cost | **$0.0385 per audio-hour** |
+| warm latency, 4 s clip (server time) | **~0.2 s** — about 18× real time |
+| one GPU, 8 requests in flight | **65–96× real time** |
+| cold start (first request after idle) | **~20 s** (measured 19 s) |
+| our GPU cost at that throughput | **~$0.011 per audio-hour** |
 
-1,000 hours of recordings ≈ 2.65 GPU-hours ≈ **$4.10**. You pay $0.36/audio-hour — see [billing](/billing).
+You pay $0.36/audio-hour — see [billing](/billing). Moving hosts did not move accuracy: re-scored
+on the new hosting, KSC2 telephony came out at **9.40%** WER against the 9.41% above, FLEURS Kazakh
+at **8.40%** (8.39%) and FLEURS Russian at **7.65%** (7.65%), with 97.9–99.5% of transcripts
+identical to the shipped model's.
 
 ## what we have not measured
 

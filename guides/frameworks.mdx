@@ -127,13 +127,13 @@ async function transcribe(file: File) {
 ```
 
 <Note>
-  Check your platform's request body limit before accepting long audio — Vercel serverless functions cap request bodies at **4.5 MB**, which is only a few minutes of WAV. For longer files, upload to storage first and pass a URL: `geko.stt.transcribe({ url })` has the server fetch it, so the audio never transits your function.
+  Check your platform's request body limit before accepting long audio — Vercel serverless functions cap request bodies at **4.5 MB**, which is only a few minutes of WAV, and geko itself refuses upload bodies over **32 MiB**. For longer files, upload to storage first and pass a URL: `geko.stt.transcribe({ url })` has the server fetch it, so the audio never transits your function.
 </Note>
 
 ## Serverless notes
 
 <Note>
-  **Cold starts:** both GPU backends scale to zero, so the first request after idle can take tens of seconds. Raise your function's max duration (e.g. Next.js `maxDuration`) and keep the SDK's default 120 s timeout. The two services warm independently.
+  **Cold starts:** both GPU backends scale to zero, so the first request after idle takes ~20 s. Raise your function's max duration (e.g. Next.js `maxDuration`) and keep the SDK's default 120 s timeout. If you can see a burst coming, `POST https://api.geko.sh/v1/warm` with your key wakes both services ahead of it (see [cold starts](/limits#cold-starts)).
 </Note>
 
 - **Reuse the client:** construct `new Geko(...)` once at module scope, not per request. One client covers both directions.

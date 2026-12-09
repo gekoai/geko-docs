@@ -25,6 +25,7 @@ For longer inputs, split on sentence/paragraph boundaries and synthesize in para
 | Limit | Value |
 | --- | --- |
 | Max duration | **2 hours** per request — longer returns `413`, so split it |
+| Max upload | **32 MiB** request body — larger returns `413`; pass `?url=<audio url>` and the server fetches the file instead |
 | Containers | anything `ffmpeg` reads — wav, mp3, m4a, flac, ogg, opus |
 | Sample rate | any; resampled server-side to 16 kHz |
 | Channels | any; downmixed to mono |
@@ -46,11 +47,28 @@ There is deliberately **no `language` parameter** — see [the STT overview](/st
 
 There is **no hard per-second rate limit** today on either product — throughput is bounded by your [credit balance](/billing). Requests run concurrently; the SDK does not serialize them. (Explicit rate limiting may arrive later.)
 
+Two statuses tell you to stop, and they mean different things:
+
+| Status | Meaning | What to do |
+| --- | --- | --- |
+| `402` | **Out of credits** — `{"detail": "out of credits — top up in the geko console"}`. One balance, so both products stop together. | Top up in the [console](https://app.geko.sh). Don't retry — a retry can't create credits. |
+| `429` | **Busy** — no GPU capacity was free in time. The request was not processed and not billed. | Safe to retry with exponential backoff, honoring the `Retry-After` header when present. |
+
 ## Cold starts
 
-Both GPU backends **scale to zero** when idle to save cost, so the **first request after an idle period** can take tens of seconds; subsequent calls (within a few minutes) are fast. The SDK's default **120 s** timeout is sized for this.
+The GPUs **scale to zero** when idle to save cost, so the **first request after an idle period** takes **~20 s** while the model loads and warms up; after that, warm latency applies and calls within the next few minutes are fast. The SDK's default **120 s** timeout is sized for this.
 
-The two services warm **independently** — a synthesis call does not warm the transcriber, or vice versa. If you need both hot for a live session, pre-warm both. See [Latency & quality](/tts/latency) for tuning and keep-warm tips.
+Synthesis and transcription run on separate GPU services that warm **independently** — a synthesis call does not warm the transcriber, or vice versa. The catalog endpoints (`/health`, `/v1/models`, `/v1/voices`) are answered by the API front door itself and **never wake a GPU**, so polling them does nothing for latency.
+
+To pay the cold start ahead of a latency-sensitive session — a call about to start, a demo, a burst you can see coming — send `POST /v1/warm`. It wakes **both** services and returns `202` immediately; the boot carries on in the background. It needs your API key and is not billed.
+
+```bash
+curl -X POST https://api.geko.sh/v1/warm \
+  -H "Authorization: Bearer $GEKO_API_KEY"
+# {"warming": ["tts", "stt"]}
+```
+
+Send it ~20 s before you need the first response. See [Latency & quality](/tts/latency) for tuning.
 
 ## Next steps
 

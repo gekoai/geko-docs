@@ -160,7 +160,8 @@
               "POST /v1/audio/transcriptions",
               "GET /v1/models",
               "GET /v1/voices",
-              "GET /health"
+              "GET /health",
+              "POST /v1/warm"
             ]
           }
         ]

@@ -5,15 +5,33 @@ description: "notable changes to the Geko API and SDK."
 
 The SDK follows [semantic versioning](https://semver.org). The authoritative SDK changelog lives in [`CHANGELOG.md`](https://github.com/gekoai/geko-ts-sdk/blob/main/CHANGELOG.md).
 
+## 2026-12-09 — API: one base URL, `api.geko.sh`
+
+**Action required:** set your base URL to **`https://api.geko.sh`**, and treat out-of-credits as **`402`**.
+
+- **One host for every product.** Synthesis, transcription and live streaming now all answer on `https://api.geko.sh` (streaming: `wss://api.geko.sh/v1/stream`). The old hosts — `geko--tokay-serve-web.modal.run`, `geko--seta-serve-transcriber-api.modal.run` and `geko--seta-stream-streamer-api.modal.run` — are retired and no longer serve requests. Paths, request bodies and responses are unchanged: swap the host and you're done.
+- **SDK/CLI `0.7.0` and earlier still default to the retired hosts.** Until the next release, pass `baseUrl: "https://api.geko.sh"` and `sttBaseUrl: "https://api.geko.sh"` to `new Geko()`, `url: "wss://api.geko.sh/v1/stream"` to `geko.stt.stream()`, and for the CLI `export GEKO_BASE_URL=https://api.geko.sh GEKO_STT_BASE_URL=https://api.geko.sh`. OpenAI-client users change `baseURL` to `https://api.geko.sh/v1`.
+- **Out of credits is now HTTP `402`** (was `429`), same body: `{"detail": "out of credits — top up in the geko console"}`. Don't retry it.
+- **`429` now means busy** — no GPU capacity was free in time. The request was not processed or billed; retry with backoff, honoring `Retry-After`. A missing or invalid key is still `401`; the auth backend being briefly down is `503`.
+- **New `POST /v1/warm`.** The GPUs scale to zero when idle and the first request after a quiet period takes **~20 s** (model load and warm-up). `POST /v1/warm` with your key wakes both services ahead of a latency-sensitive session and returns `202` immediately. Not billed. See [cold starts](/limits#cold-starts).
+- **`/health`, `/v1/models` and `/v1/voices` never wake a GPU** — they're answered by the front door itself, so pinging `/health` no longer keeps anything warm. Use `/v1/warm`.
+- **`GET /v1/models` lists both products in one array.** Every entry has `id`, `name` and `task` (`"tts"` or `"transcription"`) — filter on `task`. See the [API reference](/api/reference).
+- **Uploads over 32 MiB are refused with `413`.** For longer files, pass `?url=<audio url>` and the server fetches it. The 2-hour audio limit is unchanged.
+- **`?url=` fetches are stricter and no longer block.** The URL must be a public `http(s)` address — redirects are followed only while they stay public — and the file can be up to **512 MiB**; private or internal addresses are refused with `400`. The download now runs off the request loop, so a slow URL no longer holds up other requests.
+- **Streaming handshake refusals carry a real status**: `401` (bad key), `402` (no credits), `503` (auth backend down) — previously a bare `403`. If the streaming backend can't be reached, the socket is accepted and closed with code `1013` (`stream backend unavailable, retry`). Session end reasons are unchanged: `stop`, `idle`, `session_limit`. See [streaming](/stt/streaming#when-the-handshake-is-refused).
+- **Hosted in `europe-west4` (Netherlands)**, closer to Kazakhstan than the previous US hosting.
+- **Same models, re-verified on the new hosting.** A full scorecard of the live deployment matched what shipped: KSC2 telephony **9.40% WER** (published 9.41%), FLEURS Kazakh **8.40%** (8.39%), FLEURS Russian **7.65%** (7.65%), and streaming finals at **238 ms p50 / 266 ms p95** measured in-region.
+- **Clips up to 30 s are transcribed whole.** Audio between 20 and 30 s used to be split at a pause before decoding; it now goes through in one pass, as in our published evaluation, so the model keeps the context across what used to be the cut. On FLEURS Kazakh (a fifth of its clips are over 20 s) that brought transcripts back to 97.9% identical with the shipped model's, from 92%. Longer audio is still split at pauses, into pieces of up to 30 s.
+
 ## API — streaming finals: faster, and without the jitter
 
 - **Finals arrive faster, at every utterance length, with no outliers.** Decode input shapes are now drawn from a small pre-warmed set and an endpoint decode takes priority over pending partial work on the GPU, so no live request ever pays first-use kernel planning. Measured from Almaty against production at a 200 ms end-of-utterance threshold: finals went from a **539 ms median with a 1,034 ms tail** to **~420 ms with a 511 ms worst case** across 32 consecutive finals. Transcription accuracy re-measured through the full streaming path: unchanged (0.5 pp *better* on FLEURS Kazakh).
 - **Repeat connections shake hands faster.** Successful key authorization is reused for five minutes and no longer blocks other sockets on the same container; a warm reconnect measures **~0.6–0.7 s**.
-- **Cold starts restore from a GPU memory snapshot** instead of booting from scratch: the first connection after an idle period now waits **~15 s** (from ~20–25 s), and every boot — fresh or restored — re-warms its decode shapes before serving, so a just-started container has no first-request penalty.
+- **Cold starts restore from a GPU memory snapshot** instead of booting from scratch: the first connection after an idle period now waits **~15 s** (from ~20–25 s), and every boot — fresh or restored — re-warms its decode shapes before serving, so a just-started container has no first-request penalty. *(Superseded on 2026-12-09: on the new hosting a cold start is ~20 s — see above.)*
 
 ## API — live streaming transcription
 
-- **New WebSocket endpoint** `wss://geko--seta-stream-streamer-api.modal.run/v1/stream` transcribes speech as it is spoken, emitting `partial` results while someone is still talking and `final` ones that are never revised. See [streaming](/stt/streaming).
+- **New WebSocket endpoint** `/v1/stream` (now `wss://api.geko.sh/v1/stream`) transcribes speech as it is spoken, emitting `partial` results while someone is still talking and `final` ones that are never revised. See [streaming](/stt/streaming).
 - Runs as a **separate service** from file transcription, so the two scale independently and a streaming incident cannot take `/v1/transcribe` down with it. Same API key, same credit balance.
 - Audio is **PCM16-LE, mono, 16 kHz**. Nothing is resampled server-side.
 - **Priced at 6 credits/audio-second ($0.864/audio-hour)**, against 2.5 ($0.36/audio-hour) for files. Keeping a partial transcript current re-decodes uncommitted audio on every update, so a second of speech passes through the model roughly six times. **If you have a file, `POST /v1/transcribe` is more accurate and a third of the price.**
