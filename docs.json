@@ -4,27 +4,26 @@
   "name": "geko",
   "description": "Speech API for Kazakh \u2014 and beyond. Text-to-speech and speech-to-text on one API key, with a thin, familiar SDK and a simple HTTP API.",
   "colors": {
-    "primary": "#789B33",
-    "light": "#9DBF57",
-    "dark": "#5F7D28"
+    "primary": "#2B7A4F",
+    "light": "#A7D088",
+    "dark": "#4C5A43"
   },
   "appearance": {
-    "default": "dark",
-    "strict": true
+    "default": "light"
   },
   "fonts": {
     "heading": {
-      "family": "Geist Mono",
-      "weight": 500
+      "family": "Newsreader",
+      "weight": 400
     },
     "body": {
-      "family": "Geist"
+      "family": "Instrument Sans"
     }
   },
   "background": {
     "color": {
-      "light": "#FAFAF7",
-      "dark": "#0A0B07"
+      "light": "#FFFFFF",
+      "dark": "#121411"
     }
   },
   "logo": {
@@ -33,6 +32,13 @@
     "href": "https://geko.sh"
   },
   "favicon": "/images/geko-icon.png",
+  "seo": {
+    "metatags": {
+      "og:image": "/images/og.png",
+      "twitter:image": "/images/og.png",
+      "twitter:card": "summary_large_image"
+    }
+  },
   "contextual": {
     "options": [
       "copy",
