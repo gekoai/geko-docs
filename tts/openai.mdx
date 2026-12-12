@@ -18,7 +18,7 @@ import { writeFile } from "node:fs/promises";
 
 const client = new OpenAI({
   baseURL: "https://api.geko.sh/v1",
-  apiKey: process.env.GEKO_API_KEY, // your sk-tokay-... key
+  apiKey: process.env.GEKO_API_KEY, // your sk-geko-... key
 });
 
 const res = await client.audio.speech.create({

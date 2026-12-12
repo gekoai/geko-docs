@@ -8,12 +8,12 @@ description: "one API key for both directions — creating it, using it, and kee
 Every billable endpoint — synthesis and transcription alike — is authenticated with a **bearer token**:
 
 ```
-Authorization: Bearer sk-tokay-...
+Authorization: Bearer sk-geko-...
 ```
 
-**One key covers both products.** The same `sk-tokay-…` reaches text-to-speech and speech-to-text, and both draw down [one credit balance](/billing). There is no second key to provision and nothing to switch between.
+**One key covers both products.** The same `sk-geko-…` reaches text-to-speech and speech-to-text, and both draw down [one credit balance](/billing). There is no second key to provision and nothing to switch between.
 
-Create and manage keys in the [Geko console](https://app.geko.sh). A key is shown **once** at creation — store it then; the server only keeps a hash. (Keys look like `sk-tokay-` followed by 48 hex characters.)
+Create and manage keys in the [Geko console](https://app.geko.sh). A key is shown **once** at creation — store it then; the server only keeps a hash. (Keys look like `sk-geko-` followed by 48 hex characters. Keys created before 12 December 2026 start with `sk-tokay-` instead, and keep working exactly as before.)
 
 | Endpoint | Auth |
 | --- | --- |
@@ -36,7 +36,7 @@ Pass the key explicitly, or let the SDK read it from the environment (`GEKO_API_
 ```ts
 import { Geko } from "@gekoai/sdk";
 
-const geko = new Geko({ apiKey: "sk-tokay-..." }); // explicit
+const geko = new Geko({ apiKey: "sk-geko-..." }); // explicit
 const geko2 = new Geko();                          // from GEKO_API_KEY
 
 await geko.tts.create({ text: "Сәлем", voice: "Aigerim" }); // same key
@@ -44,7 +44,7 @@ await geko.stt.transcribe({ url: "https://example.com/call.mp3" }); // same key
 ```
 
 ```bash
-export GEKO_API_KEY=sk-tokay-...
+export GEKO_API_KEY=sk-geko-...
 ```
 
 ## Keep keys server-side
