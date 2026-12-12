@@ -5,6 +5,13 @@ description: "notable changes to the Geko API and SDK."
 
 The SDK follows [semantic versioning](https://semver.org). The authoritative SDK changelog lives in [`CHANGELOG.md`](https://github.com/gekoai/geko-ts-sdk/blob/main/CHANGELOG.md).
 
+## 2026-12-12 — API keys now start with `sk-geko-`
+
+**No action required.**
+
+- **New keys look like `sk-geko-` followed by 48 hex characters.** One key has always covered both text-to-speech and speech-to-text, so the prefix now names the platform rather than one product.
+- **Existing `sk-tokay-…` keys keep working, unchanged.** Keys are checked by their hash, never by their prefix, so there is nothing to rotate. If your own code checks a key's format, accept both prefixes.
+
 ## 2026-12-09 — API: one base URL, `api.geko.sh`
 
 **Action required:** set your base URL to **`https://api.geko.sh`**, and treat out-of-credits as **`402`**.

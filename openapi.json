@@ -596,7 +596,7 @@
       "bearerAuth": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Your geko API key (`sk-tokay-\u2026`). Create and manage keys in the [console](https://app.geko.sh)."
+        "description": "Your geko API key (`sk-geko-\u2026`). Create and manage keys in the [console](https://app.geko.sh)."
       }
     },
     "responses": {

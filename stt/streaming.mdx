@@ -16,7 +16,7 @@ Send audio while it is being spoken and get transcripts back before the speaker 
 wss://api.geko.sh/v1/stream
 ```
 
-Authenticate with the same `sk-tokay-…` key as everything else, either as an `Authorization: Bearer …` header or — since browsers cannot set headers on a WebSocket — as a `?key=` query parameter.
+Authenticate with the same `sk-geko-…` key as everything else, either as an `Authorization: Bearer …` header or — since browsers cannot set headers on a WebSocket — as a `?key=` query parameter.
 
 Same host as the rest of the API. SDK `0.7.0` and earlier default to a retired host, so pass `url: "wss://api.geko.sh/v1/stream"` to `geko.stt.stream()` until you upgrade.
 
@@ -169,7 +169,7 @@ converter provably inverts the exact normalizers our training references use.
 If you are not using the SDK:
 
 ```
-client →  connect with Authorization: Bearer sk-tokay-…   (or ?key=…)
+client →  connect with Authorization: Bearer sk-geko-…   (or ?key=…)
           optionally ?end_of_utterance_ms=200&end_of_turn_ms=1000&context=halyk,kaspi
 server →  {"type":"ready","model":"seta-kk-ru-v2","sample_rate":16000,
            "end_of_utterance_ms":200,          ← echoed only when you set it
