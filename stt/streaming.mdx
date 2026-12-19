@@ -217,7 +217,7 @@ When the **server** ends the session it closes with code `1000` and a reason you
 
 ## Cold starts
 
-The service scales to zero after ~15 minutes idle, so the next connection waits while a GPU instance comes up: **~20–36 seconds** for the model to load and warm up. The container re-warms its decode paths before accepting the socket, so the first request on a fresh container behaves exactly like the thousandth. Connections after that open in well under a second, and the first partial arrives about 1s in — a little behind the steady-state 0.25s cadence, because the opening moments of a stream rarely contain enough speech to decode into words yet.
+The service scales to zero after ~15 minutes idle, so the next connection waits while a GPU instance comes up: the socket opens at once, and the `ready` message arrives **~20–36 seconds** later, once the model has loaded and warmed up. Don't send audio before `ready` (the SDK waits for it; its 60 s `openTimeout` covers the wait). The container re-warms its decode paths before accepting the socket, so the first request on a fresh container behaves exactly like the thousandth. Connections after that open in well under a second, and the first partial arrives about 1s in — a little behind the steady-state 0.25s cadence, because the opening moments of a stream rarely contain enough speech to decode into words yet.
 
 Consequences worth designing for:
 

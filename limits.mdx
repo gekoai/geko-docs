@@ -56,9 +56,9 @@ Measured on the default deployment (2026-12-19):
 
 | Workload | Comfortable | What you see beyond it |
 | --- | --- | --- |
-| Live streaming transcription | about **3 simultaneous streams** — final transcript ~0.35 s after the speaker stops | latency climbs (5 streams: ~3 s at the slow end); streams are never cut, they slow down |
-| Batch transcription | **~50× realtime** in total — about 50 hours of audio per hour; 32 parallel requests all succeed | requests queue: 32 at once take ~3 s each instead of ~0.6 s |
-| Text-to-speech | one sentence at a time per GPU, ~1.5–2 s each | 8 at once wait ~12 s each |
+| Live streaming transcription | about **16 simultaneous calls per GPU**, more GPUs added automatically — final transcript ~0.4–0.5 s after the speaker stops (16 calls: 0.47 s typical, 0.68 s at the slow end) | a call beyond what's running waits for a free slot or a new GPU (~30–40 s) instead of being refused; under heavy load partial transcripts arrive less often, finals stay fast |
+| Batch transcription | **~50× realtime** per GPU — about 50 hours of audio per hour; 32 parallel requests all succeed | requests queue (32 at once: ~3 s each instead of ~0.6 s), and batch yields to live calls on a shared GPU |
+| Text-to-speech | one sentence at a time per GPU (up to 4 GPUs), ~1.5–2 s each | requests queue for the next free GPU; on one GPU, 8 at once wait ~12 s each |
 
 Need more simultaneous live calls? Tell us your expected peak — capacity is raised per account.
 
