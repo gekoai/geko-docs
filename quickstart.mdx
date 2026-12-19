@@ -10,10 +10,6 @@ description: "from zero to speech in both directions, in three steps."
     ```bash
     export GEKO_API_KEY=sk-geko-...
     ```
-
-    <Warning>
-      **On SDK/CLI `0.7.0` or earlier?** Those versions default to hosts that have been retired. Until the next release, point them at `https://api.geko.sh` yourself — `new Geko({ baseUrl: "https://api.geko.sh", sttBaseUrl: "https://api.geko.sh" })` in code, or `export GEKO_BASE_URL=https://api.geko.sh GEKO_STT_BASE_URL=https://api.geko.sh` for the CLI. The Python and curl samples need nothing extra.
-    </Warning>
   </Step>
 
   <Step title="Make a sound">
@@ -128,5 +124,5 @@ The SDK has **no runtime dependencies** and ships both ESM and CommonJS with typ
 </CardGroup>
 
 <Note>
-  **First call slow?** The GPUs scale to zero when idle, so the first request after a quiet period takes **~20 s** while the model loads and warms up; subsequent calls are fast. The SDK's default 120 s timeout accounts for this. Before a latency-sensitive session, send [`POST /v1/warm`](/limits#cold-starts) to wake both services ahead of time.
+  **First call slow?** The GPUs scale to zero after ~15 minutes idle, so the next request takes **~20–36 s** while a GPU starts; subsequent calls are fast. The SDK's default 120 s timeout accounts for this. Before a latency-sensitive session, send [`POST /v1/warm`](/limits#cold-starts) (`geko.warm()` in the SDK) to wake both services ahead of time.
 </Note>

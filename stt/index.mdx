@@ -56,11 +56,11 @@ curl -X POST "https://api.geko.sh/v1/transcribe" \
 ```
 
 ```python Python
-import requests
+import os, requests
 
 r = requests.post(
     "https://api.geko.sh/v1/transcribe",
-    headers={"Authorization": f"Bearer {KEY}", "x-filename": "call.wav"},
+    headers={"Authorization": f"Bearer {os.environ['GEKO_API_KEY']}", "x-filename": "call.wav"},
     data=open("call.wav", "rb").read(),
 )
 print(r.json()["text"])
@@ -75,12 +75,31 @@ const { text } = await geko.stt.transcribe({ url: "https://example.com/call.mp3"
 ```
 
 ```bash curl
-curl -X POST "https://api.geko.sh/v1/transcribe?url=https://example.com/call.mp3" \
-  -H "Authorization: Bearer $GEKO_API_KEY"
+curl -G -X POST "https://api.geko.sh/v1/transcribe" \
+  -H "Authorization: Bearer $GEKO_API_KEY" \
+  --data-urlencode "url=https://example.com/call.mp3"
 ```
 </CodeGroup>
 
+The SDK encodes the URL for you. With raw HTTP, URL-encode it as above — a presigned URL (S3, GCS) otherwise breaks at its first `&`.
+
 Uploads are capped at **32 MiB** per request body (about 17 minutes of 16 kHz WAV) — anything larger is refused with `413`. For long recordings, send `?url=` instead and the server fetches the file itself. The URL must be a public `http(s)` address — redirects are followed only while they stay public — and the file can be up to **512 MiB**; private or internal addresses are refused with `400`.
+
+## long recordings
+
+Call-centre recordings and meetings work, up to **2 hours** per file. Two things to set:
+
+- **Raise the timeout.** The SDK's default is 120 s, and a timed-out transcription is not retried (the server may still finish and bill it). Give long files room.
+- **Send a URL above 32 MiB.** A bigger upload is refused with `413` — over HTTP/1.1 that is an HTML page from our hosting, not JSON.
+
+```ts
+const { text } = await geko.stt.transcribe({
+  url: "https://storage.example.com/call-0412.mp3",
+  timeout: 600_000, // 10 minutes
+});
+```
+
+Measured: an hour of audio transcribes in about **42 s** end to end.
 
 ## what comes back
 
@@ -123,9 +142,9 @@ This is the whole architectural bet, and it is why Seta is not built on Whisper.
 | **Channels** | any; downmixed to mono |
 | **Max duration** | **2 hours** per request (longer returns `413` — split it) |
 | **Max upload** | **32 MiB** request body (larger returns `413` — use `?url=` instead) |
-| **Long audio** | clips up to **30 s** are transcribed whole; longer audio is split at pauses into pieces of up to 30 s, never mid-word |
+| **Long audio** | clips up to **30 s** are transcribed whole; longer audio is split at pauses into pieces of up to 20 s, never mid-word |
 
-Telephony audio is fine: on simulated 8 kHz G.711 μ-law, accuracy drops only **8% relative** (8.71% → 9.41% WER), versus the 30–80% typical for models not adapted to narrowband.
+Telephony audio is fine: on simulated 8 kHz G.711 μ-law, accuracy drops only **8% relative** (8.71% → 9.41% WER), versus the 30–80% typical for models not adapted to narrowband. 8 kHz µ-law and A-law WAV files go in as they are — see [telephony](/guides/telephony).
 
 ## what it costs
 
@@ -145,7 +164,7 @@ Out of credits returns **HTTP 402** on *both* products, since it is one balance.
 
 ## latency and cold starts
 
-Warm, a 4 s clip transcribes in **~0.2 s** of server time (about 18× real time). The GPU scales to zero when idle, so the **first** request after a quiet period pays a cold start of **~20 s** — the model loads and warms up before serving, so that first answer then comes back at warm speed. Send [`POST /v1/warm`](/limits#cold-starts) ahead of a latency-sensitive session to pay it early; for a demo or a call window, you can also ask us to pin a warm container.
+Warm, a 4 s clip transcribes in **~0.2 s** of server time (about 18× real time). The GPU scales to zero after ~15 minutes idle, so the **first** request after that waits **~20–36 s** while a GPU starts — the model loads and warms up before serving, so that first answer then comes back at warm speed. The SDK's default timeouts survive it. Send [`POST /v1/warm`](/limits#cold-starts) ahead of a latency-sensitive session to pay it early; for a demo or a call window, you can also ask us to pin a warm container.
 
 <CardGroup cols={2}>
   <Card title="Live streaming" icon="tower-broadcast" href="/stt/streaming">

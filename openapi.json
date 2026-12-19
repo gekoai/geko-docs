@@ -3,7 +3,7 @@
   "info": {
     "title": "geko API",
     "version": "1.0.0",
-    "description": "Speech for Kazakh and beyond: text-to-speech and speech-to-text on one API key. Synthesis takes text and a voice name and returns WAV audio (24 kHz, 16-bit PCM, mono); transcription takes audio and returns JSON. A thin, familiar HTTP API \u2014 call it from any language, or use the typed SDK and CLI.\n\nEvery endpoint answers on one base URL, `https://api.geko.sh` (live streaming transcription: `wss://api.geko.sh/v1/stream`).\n\nThe catalog endpoints (`/v1/models`, `/v1/voices`, `/health`) are open and never wake a GPU. Everything else requires a bearer key \u2014 create one in the [console](https://app.geko.sh). The GPUs scale to zero when idle, so the first request after a quiet period takes ~20 s; send `POST /v1/warm` ahead of a latency-sensitive session."
+    "description": "Speech for Kazakh and beyond: text-to-speech and speech-to-text on one API key. Synthesis takes text and a voice name and returns WAV audio (24 kHz, 16-bit PCM, mono); transcription takes audio and returns JSON. A thin, familiar HTTP API \u2014 call it from any language, or use the typed SDK and CLI.\n\nEvery endpoint answers on one base URL, `https://api.geko.sh` (live streaming transcription: `wss://api.geko.sh/v1/stream`).\n\nThe catalog endpoints (`/v1/models`, `/v1/voices`, `/health`) are open and never wake a GPU. Everything else requires a bearer key \u2014 create one in the [console](https://app.geko.sh). The GPUs scale to zero after ~15 minutes idle, so the next request takes ~20\u201336 s while a GPU starts; send `POST /v1/warm` ahead of a latency-sensitive session."
   },
   "servers": [
     {
@@ -45,7 +45,7 @@
             "name": "url",
             "in": "query",
             "required": false,
-            "description": "Public URL of the audio, fetched by the server. Use instead of sending a body \u2014 and for any file over 32 MiB, which can't be uploaded directly.",
+            "description": "Public URL of the audio, fetched by the server. Use instead of sending a body \u2014 and for any file over 32 MiB, which can't be uploaded directly. URL-encode it (`curl -G --data-urlencode \"url=\u2026\"`), or a presigned URL breaks at its first `&`. The SDK encodes it for you.",
             "schema": {
               "type": "string",
               "format": "uri"
@@ -116,7 +116,7 @@
             }
           },
           "400": {
-            "description": "No audio supplied.",
+            "description": "No audio supplied, audio that can't be decoded, or a `?url=` that isn't a public `http(s)` address or can't be fetched.",
             "content": {
               "application/json": {
                 "schema": {
@@ -139,6 +139,9 @@
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"
+          },
+          "500": {
+            "$ref": "#/components/responses/UpstreamFailed"
           }
         }
       }
@@ -147,7 +150,7 @@
       "post": {
         "operationId": "createTranscriptionOpenAI",
         "summary": "Transcribe speech (OpenAI-compatible)",
-        "description": "Drop-in replacement for OpenAI's transcription endpoint \u2014 an existing client changes only its `baseURL`. `language`, `prompt` and `temperature` are accepted and ignored: the model shares one Kazakh+Russian vocabulary, so it is never told which language to expect. `srt` and `vtt` return 400, because a character-CTC model produces no word timings. Uploads are capped at 32 MiB; for bigger files use `POST /v1/transcribe?url=`.",
+        "description": "Drop-in replacement for OpenAI's transcription endpoint \u2014 an existing client changes only its `baseURL`. `language`, `prompt` and `temperature` are accepted and ignored: the model shares one Kazakh+Russian vocabulary, so it is never told which language to expect. `srt`, `vtt` and `verbose_json` return real timings, from the same decode pass. Uploads are capped at 32 MiB; for bigger files use `POST /v1/transcribe?url=`.",
         "tags": [
           "Speech-to-text"
         ],
@@ -229,7 +232,7 @@
             }
           },
           "400": {
-            "description": "No audio, or an unsupported `response_format` (`srt`/`vtt`).",
+            "description": "No audio, or audio that can't be decoded.",
             "content": {
               "application/json": {
                 "schema": {
@@ -252,6 +255,9 @@
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"
+          },
+          "500": {
+            "$ref": "#/components/responses/UpstreamFailed"
           }
         }
       }
@@ -306,11 +312,17 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "413": {
+            "$ref": "#/components/responses/TextTooLong"
+          },
           "429": {
             "$ref": "#/components/responses/Busy"
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"
+          },
+          "500": {
+            "$ref": "#/components/responses/UpstreamFailed"
           }
         },
         "x-codeSamples": [
@@ -331,7 +343,7 @@
       "post": {
         "operationId": "streamSpeech",
         "summary": "Stream speech sentence-by-sentence",
-        "description": "Same request body as `POST /v1/tts`, but the response is delivered as each sentence finishes synthesizing \u2014 lower time-to-first-audio on long text. Auth and metering are identical to `/v1/tts`.\n\nThe body is a sequence of **frames**: a 4-byte big-endian length, followed by that many bytes of one complete WAV. Read a length, read that many bytes (one playable WAV chunk), repeat until the stream closes. The `X-Tokay-Stream: wav-frames-v1` header identifies the framing. Most callers should use the SDK's `geko.tts.stream()`, which wraps this as an async iterable \u2014 see the [streaming guide](/guides/streaming).",
+        "description": "Same request body as `POST /v1/tts` (except `text` may be up to 20,000 characters), but the response is delivered as each sentence finishes synthesizing \u2014 lower time-to-first-audio on long text. Auth and metering are identical to `/v1/tts`.\n\nThe body is a sequence of **frames**: a 4-byte big-endian length, followed by that many bytes of one complete WAV. Read a length, read that many bytes (one playable WAV chunk), repeat until the stream closes. The `X-Tokay-Stream: wav-frames-v1` header identifies the framing. Most callers should use the SDK's `geko.tts.stream()`, which wraps this as an async iterable \u2014 see the [streaming guide](/tts/streaming).",
         "tags": [
           "Speech"
         ],
@@ -340,7 +352,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TtsRequest"
+                "$ref": "#/components/schemas/TtsStreamRequest"
               }
             }
           }
@@ -377,11 +389,17 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "413": {
+            "$ref": "#/components/responses/TextTooLong"
+          },
           "429": {
             "$ref": "#/components/responses/Busy"
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"
+          },
+          "500": {
+            "$ref": "#/components/responses/UpstreamFailed"
           }
         },
         "x-codeSamples": [
@@ -397,7 +415,7 @@
       "post": {
         "operationId": "createSpeechOpenAICompatible",
         "summary": "OpenAI-compatible speech",
-        "description": "OpenAI-compatible alias \u2014 point the OpenAI SDK at geko by swapping the base URL and model. Maps OpenAI's request shape onto the Tokay engine. See the [OpenAI compatibility guide](/guides/openai).",
+        "description": "OpenAI-compatible alias \u2014 point the OpenAI SDK at geko by swapping the base URL; OpenAI model and voice names are accepted. Maps OpenAI's request shape onto the Tokay engine, and adds output formats via `response_format`, including raw 8 kHz \u00b5-law / A-law for phone lines. See the [OpenAI compatibility guide](/tts/openai).",
         "tags": [
           "Speech"
         ],
@@ -413,9 +431,51 @@
         },
         "responses": {
           "200": {
-            "description": "WAV audio (or raw PCM when `response_format` is `pcm`).",
+            "description": "Audio in the requested `response_format` (WAV by default).",
             "content": {
               "audio/wav": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "audio/pcm": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "audio/mpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "audio/ogg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "audio/aac": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "audio/flac": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "audio/basic": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "audio/x-alaw-basic": {
                 "schema": {
                   "type": "string",
                   "format": "binary"
@@ -432,18 +492,27 @@
           "402": {
             "$ref": "#/components/responses/OutOfCredits"
           },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/TextTooLong"
+          },
           "429": {
             "$ref": "#/components/responses/Busy"
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"
+          },
+          "500": {
+            "$ref": "#/components/responses/UpstreamFailed"
           }
         },
         "x-codeSamples": [
           {
             "lang": "Python",
             "label": "openai",
-            "source": "from openai import OpenAI\n\nclient = OpenAI(\n    base_url=\"https://api.geko.sh/v1\",\n    api_key=os.environ[\"GEKO_API_KEY\"],\n)\n\nres = client.audio.speech.create(\n    model=\"tts-1\",\n    voice=\"Aigerim\",\n    input=\"\u0421\u04d9\u043b\u0435\u043c\u0435\u0442\u0441\u0456\u0437 \u0431\u0435!\",\n    response_format=\"wav\",\n)\nres.write_to_file(\"hello.wav\")"
+            "source": "import os\nfrom openai import OpenAI\n\nclient = OpenAI(\n    base_url=\"https://api.geko.sh/v1\",\n    api_key=os.environ[\"GEKO_API_KEY\"],\n)\n\nres = client.audio.speech.create(\n    model=\"tts-1\",\n    voice=\"Aigerim\",\n    input=\"\u0421\u04d9\u043b\u0435\u043c\u0435\u0442\u0441\u0456\u0437 \u0431\u0435!\",\n    response_format=\"wav\",\n)\nres.write_to_file(\"hello.wav\")"
           }
         ]
       }
@@ -467,6 +536,9 @@
                 }
               }
             }
+          },
+          "500": {
+            "$ref": "#/components/responses/UpstreamFailed"
           }
         }
       }
@@ -515,6 +587,9 @@
                 }
               }
             }
+          },
+          "500": {
+            "$ref": "#/components/responses/UpstreamFailed"
           }
         }
       }
@@ -538,6 +613,9 @@
                 }
               }
             }
+          },
+          "500": {
+            "$ref": "#/components/responses/UpstreamFailed"
           }
         }
       }
@@ -546,7 +624,7 @@
       "post": {
         "operationId": "warm",
         "summary": "Wake the GPUs",
-        "description": "Wake both GPU services (synthesis and transcription) ahead of a latency-sensitive session. They scale to zero when idle, and the first request after a quiet period takes ~20 s for model load and warm-up. This returns `202` immediately while the boot carries on in the background \u2014 send it ~20 s before you need the first response. Requires your API key, takes no body, and is not billed.",
+        "description": "Wake both GPU services (synthesis and transcription) ahead of a latency-sensitive session. They scale to zero after ~15 minutes idle, and the next request takes ~20\u201336 s while a GPU starts. This returns `202` immediately while the boot carries on in the background \u2014 send it ~30 s before you need the first response. Requires your API key, takes no body, and is not billed.",
         "tags": [
           "Service"
         ],
@@ -574,6 +652,9 @@
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"
+          },
+          "500": {
+            "$ref": "#/components/responses/UpstreamFailed"
           }
         },
         "x-codeSamples": [
@@ -601,14 +682,14 @@
     },
     "responses": {
       "BadRequest": {
-        "description": "Bad request \u2014 missing `text`, malformed body, or an invalid value.",
+        "description": "Bad request \u2014 missing or unspeakable `text`, malformed body, a value out of range or of the wrong type, or an unknown voice (the message lists the valid ones).",
         "content": {
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/Error"
             },
             "example": {
-              "detail": "text is required"
+              "detail": "unknown voice 'Aida'; available: Aigerim, Arman, Ainur, Aruzhan, Sanzhar, Yerlan"
             }
           }
         }
@@ -627,14 +708,14 @@
         }
       },
       "NotFound": {
-        "description": "Unknown model or voice.",
+        "description": "Unknown model.",
         "content": {
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/Error"
             },
             "example": {
-              "detail": "unknown voice"
+              "detail": "model 'tokay-xx' not found; available: tokay-kk-v1"
             }
           }
         }
@@ -666,7 +747,7 @@
         }
       },
       "Busy": {
-        "description": "Busy \u2014 no GPU capacity was free in time. The request was not processed and not billed. Safe to retry with exponential backoff, honoring `Retry-After` when present.",
+        "description": "Busy \u2014 every GPU stayed busy while the gateway retried for up to 90 s. The request was not processed and not billed. Safe to retry with exponential backoff, honoring `Retry-After` when present.",
         "headers": {
           "Retry-After": {
             "description": "Seconds to wait before retrying, when sent.",
@@ -695,6 +776,32 @@
             }
           }
         }
+      },
+      "TextTooLong": {
+        "description": "Text over the limit \u2014 5,000 characters on `/v1/tts` and `/v1/audio/speech`, 20,000 on `/v1/tts/stream`. Split it, or stream it.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "detail": "'text' is 6200 characters; the limit is 5000 \u2014 split it, or send it to /v1/tts/stream"
+            }
+          }
+        }
+      },
+      "UpstreamFailed": {
+        "description": "The GPU service already had the request when its connection broke or went quiet. It may still finish and bill, so neither the gateway nor the SDK retries it \u2014 retry only after checking usage.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "detail": "upstream timed out; the request may still complete \u2014 do not blindly retry a billed call"
+            }
+          }
+        }
       }
     },
     "schemas": {
@@ -706,8 +813,9 @@
         "properties": {
           "text": {
             "type": "string",
-            "description": "Text to synthesize (up to ~5000 characters).",
-            "example": "\u0421\u04d9\u043b\u0435\u043c\u0435\u0442\u0441\u0456\u0437 \u0431\u0435! \u0422\u0430\u043f\u0441\u044b\u0440\u044b\u0441 \u043d\u04e9\u043c\u0456\u0440\u0456 152, \u0441\u043e\u043c\u0430\u0441\u044b 5500 \u20b8."
+            "description": "Text to synthesize, up to 5,000 characters (longer returns `413`). Text with nothing speakable (only punctuation or emoji) returns `400`.",
+            "example": "\u0421\u04d9\u043b\u0435\u043c\u0435\u0442\u0441\u0456\u0437 \u0431\u0435! \u0422\u0430\u043f\u0441\u044b\u0440\u044b\u0441 \u043d\u04e9\u043c\u0456\u0440\u0456 152, \u0441\u043e\u043c\u0430\u0441\u044b 5500 \u20b8.",
+            "maxLength": 5000
           },
           "model": {
             "type": "string",
@@ -717,26 +825,29 @@
           "voice": {
             "type": "string",
             "default": "Aigerim",
-            "description": "Voice name from `GET /v1/voices`. Defaults to the model's default voice."
+            "description": "Voice name from `GET /v1/voices`, case-insensitive. Defaults to the model's default voice. An unknown name returns `400` listing the valid voices."
           },
           "speed": {
             "type": "number",
             "default": 1.0,
             "minimum": 0.5,
             "maximum": 2,
-            "description": "Speed multiplier."
+            "description": "Speed multiplier, 0.5\u20132.0. Out of range returns `400`."
           },
           "nfe": {
             "type": "integer",
             "default": 32,
-            "description": "Diffusion steps: 16 fast, 32 quality."
+            "description": "Diffusion steps, 8\u201364: 16 fast, 32 quality. Out of range returns `400`.",
+            "minimum": 8,
+            "maximum": 64
           },
           "normalize": {
             "type": "boolean",
             "default": true,
             "description": "Expand numbers, currency, and dates into spoken Kazakh."
           }
-        }
+        },
+        "description": "A missing or `null` field takes its default. A wrong type or out-of-range value returns `400`, never `500`."
       },
       "SpeechRequest": {
         "type": "object",
@@ -746,8 +857,9 @@
         "properties": {
           "input": {
             "type": "string",
-            "description": "Text to synthesize.",
-            "example": "\u0421\u04d9\u043b\u0435\u043c\u0435\u0442\u0441\u0456\u0437 \u0431\u0435!"
+            "description": "Text to synthesize, up to 5,000 characters (longer returns `413`).",
+            "example": "\u0421\u04d9\u043b\u0435\u043c\u0435\u0442\u0441\u0456\u0437 \u0431\u0435!",
+            "maxLength": 5000
           },
           "model": {
             "type": "string",
@@ -757,21 +869,29 @@
           "voice": {
             "type": "string",
             "default": "Aigerim",
-            "description": "Voice name."
+            "description": "Geko voice name, case-insensitive. OpenAI voice names (`alloy`, `ash`, `ballad`, `coral`, `echo`, `fable`, `nova`, `onyx`, `sage`, `shimmer`, `verse`) map to the default voice. Any other unknown name returns `400` listing the valid voices."
           },
           "response_format": {
             "type": "string",
             "default": "wav",
             "enum": [
               "wav",
-              "pcm"
+              "pcm",
+              "mp3",
+              "opus",
+              "aac",
+              "flac",
+              "ulaw_8000",
+              "alaw_8000"
             ],
-            "description": "`wav` or `pcm` (raw 16-bit PCM @ 24 kHz). `mp3`/`opus`/`aac`/`flac` return 400 (not transcoded yet)."
+            "description": "`wav` (24 kHz, 16-bit PCM, mono), `pcm` (the same, raw, no header), `mp3`, `opus` (Ogg), `aac` (ADTS), `flac`, and `ulaw_8000` / `alaw_8000` \u2014 raw 8 kHz mono \u00b5-law / A-law with no header, what Twilio Media Streams and phone trunks carry."
           },
           "speed": {
             "type": "number",
             "default": 1.0,
-            "description": "Speed multiplier."
+            "description": "Speed multiplier, 0.5\u20132.0.",
+            "minimum": 0.5,
+            "maximum": 2
           }
         }
       },
@@ -1122,6 +1242,50 @@
             ]
           }
         }
+      },
+      "TtsStreamRequest": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "Text to synthesize, up to 20,000 characters (longer returns `413`). Text with nothing speakable (only punctuation or emoji) returns `400`.",
+            "example": "\u0421\u04d9\u043b\u0435\u043c\u0435\u0442\u0441\u0456\u0437 \u0431\u0435! \u0422\u0430\u043f\u0441\u044b\u0440\u044b\u0441 \u043d\u04e9\u043c\u0456\u0440\u0456 152, \u0441\u043e\u043c\u0430\u0441\u044b 5500 \u20b8.",
+            "maxLength": 20000
+          },
+          "model": {
+            "type": "string",
+            "default": "tokay-kk-v1",
+            "description": "Model id."
+          },
+          "voice": {
+            "type": "string",
+            "default": "Aigerim",
+            "description": "Voice name from `GET /v1/voices`, case-insensitive. Defaults to the model's default voice. An unknown name returns `400` listing the valid voices."
+          },
+          "speed": {
+            "type": "number",
+            "default": 1.0,
+            "minimum": 0.5,
+            "maximum": 2,
+            "description": "Speed multiplier, 0.5\u20132.0. Out of range returns `400`."
+          },
+          "nfe": {
+            "type": "integer",
+            "default": 32,
+            "description": "Diffusion steps, 8\u201364: 16 fast, 32 quality. Out of range returns `400`.",
+            "minimum": 8,
+            "maximum": 64
+          },
+          "normalize": {
+            "type": "boolean",
+            "default": true,
+            "description": "Expand numbers, currency, and dates into spoken Kazakh."
+          }
+        },
+        "description": "A missing or `null` field takes its default. A wrong type or out-of-range value returns `400`, never `500`."
       }
     }
   }

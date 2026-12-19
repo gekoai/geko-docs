@@ -30,8 +30,10 @@ for await (const wav of geko.tts.stream({ text: longText, voice: "Aigerim" })) {
 Play chunks as they land (queue them behind the one that's currently playing) and the listener hears continuous speech that started ~1 sentence in rather than after the full render.
 
 <Warning>
-  **Streams are not retried.** A partial stream can't be replayed, so unlike `tts.create()` there's no automatic retry on a mid-stream failure. Bound the whole stream with a per-call `timeout`, and cancel with an `AbortSignal` — see [Errors & retries](/sdk/errors).
+  **Streams are retried only while they open.** Opening is retried when the server provably never started (connection refused, `429` busy, `502`/`503`/`504`). Once audio has arrived nothing is retried, because a partial stream can't be replayed. Cancel with an `AbortSignal` — see [Errors & retries](/sdk/errors).
 </Warning>
+
+Two timeouts apply. `timeout` bounds the wait for the **first** chunk — that is where a cold start lands. `idleTimeout` (default: the smaller of `timeout` and 30 s) bounds each gap after it, so a long stream is never cut off just for being long. Time your code spends between chunks (playing one) doesn't count.
 
 ## Cancelling a stream
 
@@ -45,7 +47,8 @@ const run = (async () => {
     text: longText,
     voice: "Aigerim",
     signal: controller.signal,
-    timeout: 60_000, // bound the entire stream, not one chunk
+    timeout: 60_000,     // wait up to 60 s for the first chunk (covers a cold start)
+    idleTimeout: 20_000, // then up to 20 s between chunks
   })) {
     play(wav);
   }
@@ -55,11 +58,11 @@ const run = (async () => {
 controller.abort();
 ```
 
-`abort()` propagates as-is; it is not retried or wrapped. A per-call `timeout` bounds the full stream end-to-end.
+`abort()` propagates as-is; it is not retried or wrapped. Synthesis stops on the server too — nothing after the current sentence is made or billed.
 
 ## The raw HTTP protocol
 
-Non-JS callers hit `POST /v1/tts/stream` directly. Same JSON body as [`POST /v1/tts`](/api/reference), same auth and metering — only the response shape differs:
+Non-JS callers hit `POST /v1/tts/stream` directly. Same JSON body as [`POST /v1/tts`](/api/reference), same auth and metering — except that `text` can be up to **20,000 characters** here (5,000 on `/v1/tts`). Only the response shape differs:
 
 - `Content-Type: application/octet-stream`
 - Header `X-Tokay-Stream: wav-frames-v1`
@@ -144,6 +147,6 @@ with requests.post(url, headers=headers, json=body, stream=True) as res:
     Drop `nfe` to 16 and dodge cold starts for faster audio.
   </Card>
   <Card title="Errors & retries" icon="shield-check" href="/sdk/errors">
-    Why streams aren't retried, and how to bound them.
+    When streams are retried, and how to bound them.
   </Card>
 </CardGroup>

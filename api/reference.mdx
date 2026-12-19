@@ -55,13 +55,13 @@ The `GET` catalog endpoints are **open** — no key — so docs, playgrounds, an
 
 ## Cold starts and `/v1/warm`
 
-The GPUs scale to zero when idle. The first request after a quiet period takes **~20 s** (model load and warm-up); after that, warm latency applies. Before a latency-sensitive session, send `POST /v1/warm` with your key: it wakes both GPU services and answers `202 {"warming": ["tts", "stt"]}` immediately. See [Cold starts](/limits#cold-starts).
+The GPUs scale to zero after ~15 minutes idle. The first request after that takes **~20–36 s** while a GPU starts; after that, warm latency applies. Before a latency-sensitive session, send `POST /v1/warm` with your key: it wakes both GPU services and answers `202 {"warming": ["tts", "stt"]}` immediately. See [Cold starts](/limits#cold-starts).
 
 ## Conventions
 
-- **Audio out.** Synthesis returns raw **WAV** — `audio/wav`, 24 kHz, 16-bit PCM, mono. The `X-Tokay-Chars` response header reports the billed character count.
-- **Audio in.** Transcription takes raw bytes as `application/octet-stream` with an `x-filename` header, or a `?url=` query param the server fetches. Request bodies over **32 MiB** are refused with `413` — for anything bigger, use `?url=`. The URL must be a public `http(s)` address — redirects are followed only while they stay public — and the file can be up to **512 MiB**; private or internal addresses are refused with `400`. Responses report billing in `X-Seta-Audio-Seconds` and `X-Seta-Credits`.
-- **JSON in.** Synthesis sends `Content-Type: application/json`.
+- **Audio out.** Synthesis returns raw **WAV** — `audio/wav`, 24 kHz, 16-bit PCM, mono. `/v1/audio/speech` can also return `pcm`, `mp3`, `opus`, `aac`, `flac`, `ulaw_8000` and `alaw_8000` ([details](/tts/openai#output-formats)). The `X-Tokay-Chars` response header reports the billed character count.
+- **Audio in.** Transcription takes raw bytes as `application/octet-stream` with an `x-filename` header, or a `?url=` query param the server fetches — URL-encode it (`curl -G --data-urlencode "url=…"`), or a presigned URL breaks at its first `&`. Request bodies over **32 MiB** are refused with `413` — for anything bigger, use `?url=`. The URL must be a public `http(s)` address — redirects are followed only while they stay public — and the file can be up to **512 MiB**; private or internal addresses are refused with `400`. Responses report billing in `X-Seta-Audio-Seconds` and `X-Seta-Credits`.
+- **JSON in.** Synthesis sends `Content-Type: application/json`. Text is capped at **5,000** characters (**20,000** on `/v1/tts/stream`); `nfe` must be `8`–`64` and `speed` `0.5`–`2.0`. A missing or `null` field takes its default; anything out of range or of the wrong type is a `400` that names the field.
 - **Streaming.** `POST /v1/tts/stream` returns `application/octet-stream` framed as `wav-frames-v1`: a 4-byte big-endian length, then that many bytes of one complete WAV, repeated. See the [streaming guide](/tts/streaming).
 - **OpenAI-compatible.** `POST /v1/audio/speech` accepts OpenAI's speech shape ([details](/tts/openai)); `POST /v1/audio/transcriptions` accepts OpenAI's transcription shape ([details](/stt/openai)).
 
@@ -96,14 +96,15 @@ Errors come back as JSON with a `detail` string and the matching HTTP status:
 { "detail": "out of credits — top up in the geko console" }
 ```
 
-| Status | Meaning | Retried? |
+| Status | Meaning | Retry? |
 | --- | --- | --- |
-| `400` | Bad request — missing `text`, malformed body, an invalid value, or a `?url=` that isn't a public `http(s)` address or can't be fetched. | No |
+| `400` | Bad request — missing or unspeakable `text` (only punctuation or emoji), malformed body, a value out of range or of the wrong type, an unknown voice (the message lists the valid ones), undecodable audio, or a `?url=` that isn't a public `http(s)` address or can't be fetched. | No |
 | `401` | Missing or invalid API key. | No |
 | `402` | Out of credits — top up in the console. Affects both directions. | No |
-| `404` | Unknown model or voice. | No |
-| `413` | Audio longer than 2 hours, or a request body over 32 MiB — send `?url=` instead (transcription only). | No |
-| `429` | Busy — no GPU capacity free in time. Not processed, not billed. | Yes — back off, honor `Retry-After` |
+| `404` | Unknown model. | No |
+| `413` | Text over 5,000 characters (20,000 on `/v1/tts/stream`) — split it, or stream it. Audio longer than 2 hours, or a request body over 32 MiB — send `?url=` instead. Above 32 MiB over HTTP/1.1, the 413 is an HTML page from our hosting, not JSON. | No |
+| `500` | `upstream timed out` / `upstream connection failed` — the GPU service already had the request and may still finish and bill it. Neither the gateway nor the SDK retries it. | Only after checking usage, or if a second charge is acceptable |
+| `429` | Busy — every GPU was busy and the gateway kept retrying for up to 90 s. Not processed, not billed. | Yes — back off, honor `Retry-After` |
 | `503` | Auth backend or a GPU service temporarily unavailable (transient). | Yes |
 
 See [Errors & retries](/sdk/errors) for the SDK's error types and retry behavior.

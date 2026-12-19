@@ -61,7 +61,7 @@ The API sends permissive CORS headers, so a browser *can* call it cross-origin �
 
 ## Quotas & billing
 
-Keys are metered per organization. If you run out of credits, **both** products return **HTTP 402** with a `detail` explaining you're out — it's one balance, so synthesis and transcription stop together. Top up in the console. The SDK surfaces this as a `GekoError` (`status === 402`) and does **not** retry it (a retry can't create credits). See [Errors & retries](/sdk/errors).
+Keys are metered per organization. If you run out of credits, **both** products return **HTTP 402** with a `detail` explaining you're out — it's one balance, so synthesis and transcription stop together. Top up in the console. The SDK surfaces this as a `GekoInsufficientCreditsError` (a `GekoError` with `status === 402`) and does **not** retry it (a retry can't create credits). See [Errors & retries](/sdk/errors).
 
 | Status | Meaning |
 | --- | --- |

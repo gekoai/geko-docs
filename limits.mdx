@@ -1,35 +1,37 @@
 ---
 title: "limits & constraints"
-description: "request limits, formats, rate limits, and cold starts — for both directions."
+description: "request limits, formats, capacity, and cold starts — for both directions."
 ---
 
 ## Text-to-speech
 
 | Limit | Value |
 | --- | --- |
-| Text length | up to **~5,000 characters** per request |
+| Text length | **5,000 characters** on `/v1/tts` and `/v1/audio/speech`; **20,000** on `/v1/tts/stream`. Longer returns `413` |
 | `nfe` (diffusion steps) | `8`–`64` (`16` fast, `32` quality) |
 | `speed` | `0.5`–`2.0` |
 
-For longer inputs, split on sentence/paragraph boundaries and synthesize in parallel, or use [`tts.stream()`](/tts/streaming) which chunks for you.
+These are enforced. A value out of range or of the wrong type returns `400` with a message naming the field; a missing or `null` field takes its default. Text with nothing to speak (only punctuation or emoji) returns `400`, and so does an unknown voice — the message lists the valid ones.
+
+For longer inputs, split on sentence or paragraph boundaries, or use [`tts.stream()`](/tts/streaming) which chunks for you. Long text on `/v1/tts` and `/v1/audio/speech` (over ~400 characters) is synthesized sentence by sentence behind the scenes: same request and response, but other callers aren't stuck behind it, and if you cancel, the work stops after the current sentence and nothing is billed.
 
 **Output format**
 
 - **`tts.create` / `/v1/tts`:** WAV — **24 kHz, 16-bit PCM, mono**.
-- **`/v1/audio/speech`:** `wav` or `pcm` (raw 16-bit PCM @ 24 kHz).
+- **`/v1/audio/speech`:** `wav` (default), `pcm`, `mp3`, `opus`, `aac`, `flac`, and `ulaw_8000` / `alaw_8000` for phone lines. See [output formats](/tts/openai#output-formats).
 - **`tts.stream` / `/v1/tts/stream`:** a sequence of WAV chunks (framed).
-- MP3 / Opus / µ-law are not native yet — [convert with `ffmpeg`](/tts/playing-audio) ([roadmap](/roadmap)).
 
 ## Speech-to-text
 
 | Limit | Value |
 | --- | --- |
 | Max duration | **2 hours** per request — longer returns `413`, so split it |
-| Max upload | **32 MiB** request body — larger returns `413`; pass `?url=<audio url>` and the server fetches the file instead |
+| Max upload | **32 MiB** request body — larger returns `413` (an HTML page over HTTP/1.1, not JSON); pass `?url=<audio url>` and the server fetches the file instead |
 | Containers | anything `ffmpeg` reads — wav, mp3, m4a, flac, ogg, opus |
 | Sample rate | any; resampled server-side to 16 kHz |
 | Channels | any; downmixed to mono |
-| Long audio | split automatically at pauses, not mid-word |
+| Long audio | split automatically at pauses, not mid-word. An hour of audio takes ~42 s — raise the SDK `timeout` (e.g. `600_000`) for long files, since timeouts aren't retried. See [long recordings](/stt#long-recordings) |
+| Live streaming | PCM16-LE, mono, **16 kHz** only — not resampled. See [streaming](/stt/streaming) |
 
 **Output format.** JSON. Transcripts are **lowercase and unpunctuated** — the model's output vocabulary contains no capitals and no punctuation, so nothing is being stripped. Punctuation and truecasing are on the [roadmap](/roadmap).
 
@@ -43,20 +45,27 @@ There is deliberately **no `language` parameter** — see [the STT overview](/st
 - **Speech-to-text:** `seta-kk-ru-v2` (Kazakh + Russian, code-switching). Listed by `geko.stt.models()`.
 - Always fetch [`/v1/voices`](/tts/voices) rather than hard-coding the catalog.
 
-## Rate limits
+## Capacity and rate limits
 
-There is **no hard per-second rate limit** today on either product — throughput is bounded by your [credit balance](/billing). Requests run concurrently; the SDK does not serialize them. (Explicit rate limiting may arrive later.)
+There is no per-key rate limit. What bounds throughput is GPU capacity:
+
+- **Text-to-speech runs one synthesis at a time per GPU**, so concurrent requests queue. Long text is synthesized sentence by sentence, so a long request doesn't hold the line for long.
+- **When every GPU is busy**, the gateway keeps retrying your request for up to **90 s**. If nothing frees up, you get `429` — or, on a live stream, a close with code `1013` and reason `stream backend unavailable, retry`. Either way the request was not processed and not billed.
+
+{/* MEASURED: concurrency numbers */}
 
 Two statuses tell you to stop, and they mean different things:
 
 | Status | Meaning | What to do |
 | --- | --- | --- |
 | `402` | **Out of credits** — `{"detail": "out of credits — top up in the geko console"}`. One balance, so both products stop together. | Top up in the [console](https://app.geko.sh). Don't retry — a retry can't create credits. |
-| `429` | **Busy** — no GPU capacity was free in time. The request was not processed and not billed. | Safe to retry with exponential backoff, honoring the `Retry-After` header when present. |
+| `429` | **Busy** — all capacity was in use for 90 s. The request was not processed and not billed. | Safe to retry with exponential backoff, honoring the `Retry-After` header when present. The SDK does this for you. |
+
+If the GPU service already had your request when its connection broke or went quiet, the gateway answers `500` (`upstream timed out` / `upstream connection failed`) and does not retry: the job may still finish and bill. See [errors](/api/reference#errors).
 
 ## Cold starts
 
-The GPUs **scale to zero** when idle to save cost, so the **first request after an idle period** takes **~20 s** while the model loads and warms up; after that, warm latency applies and calls within the next few minutes are fast. The SDK's default **120 s** timeout is sized for this.
+The GPUs **scale to zero** after ~15 minutes idle to save cost, so the **first request after that** takes **~20–36 s** while a GPU starts and the model loads; after that, warm latency applies. The SDK's default timeouts (120 s per request, 60 s to open a stream) survive it.
 
 Synthesis and transcription run on separate GPU services that warm **independently** — a synthesis call does not warm the transcriber, or vice versa. The catalog endpoints (`/health`, `/v1/models`, `/v1/voices`) are answered by the API front door itself and **never wake a GPU**, so polling them does nothing for latency.
 
@@ -68,7 +77,7 @@ curl -X POST https://api.geko.sh/v1/warm \
 # {"warming": ["tts", "stt"]}
 ```
 
-Send it ~20 s before you need the first response. See [Latency & quality](/tts/latency) for tuning.
+Send it ~30 s before you need the first response — for example, as a call window opens. See [Latency & quality](/tts/latency) for tuning.
 
 ## Next steps
 
@@ -80,7 +89,7 @@ Send it ~20 s before you need the first response. See [Latency & quality](/tts/l
     Chunk long inputs to start playback sooner.
   </Card>
   <Card title="Billing & credits" icon="credit-card" href="/billing">
-    Throughput is bounded by your credit balance.
+    One balance for both products, and what 402 means.
   </Card>
   <Card title="Errors & retries" icon="shield-check" href="/sdk/errors">
     What happens when a request exceeds a limit.

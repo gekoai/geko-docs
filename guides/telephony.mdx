@@ -1,0 +1,81 @@
+---
+title: "telephony"
+description: "phone audio in and out — Twilio, SIP trunks, and recorded calls."
+---
+
+Phone lines carry 8 kHz audio: µ-law on Twilio, A-law on most Kazakhstan and European trunks. Here's what each part of Geko needs.
+
+| You have | What to do |
+| --- | --- |
+| Recorded calls (8 kHz µ-law or A-law WAV) | Send them to [`stt.transcribe()`](/stt) as they are — no conversion. |
+| A live call | Convert to **16 kHz PCM16** before [`stt.stream()`](/stt/streaming). Streaming does not resample. |
+| A reply to play down the line | Ask [`/v1/audio/speech`](/tts/openai#output-formats) for `ulaw_8000` or `alaw_8000` — raw and headerless, ready to send. |
+
+## Twilio Media Streams, both ways
+
+Twilio sends base64 8 kHz µ-law in `media` messages. This server (Node 22+, plus `npm i ws`) decodes it, upsamples to 16 kHz, streams it to Geko, and speaks a reply on each `end_of_turn`. Point a `<Connect><Stream url="wss://your-host/" />` at it.
+
+```ts
+import { WebSocketServer, type WebSocket } from "ws";
+import { Geko } from "@gekoai/sdk";
+
+const geko = new Geko(); // reads GEKO_API_KEY
+
+// One G.711 µ-law byte → one 16-bit PCM sample.
+function ulawToPcm16(byte: number): number {
+  const u = ~byte & 0xff;
+  const t = (((u & 0x0f) << 3) + 0x84) << ((u & 0x70) >> 4);
+  return u & 0x80 ? 0x84 - t : t - 0x84;
+}
+
+// Twilio's 8 kHz µ-law → 16 kHz PCM16-LE: decode, then insert the midpoint between samples.
+function makeConverter() {
+  let prev = 0;
+  return (payload: string): Buffer => {
+    const ulaw = Buffer.from(payload, "base64");
+    const pcm = Buffer.alloc(ulaw.length * 4);
+    for (let i = 0; i < ulaw.length; i++) {
+      const s = ulawToPcm16(ulaw[i]);
+      pcm.writeInt16LE((prev + s) >> 1, i * 4);
+      pcm.writeInt16LE(s, i * 4 + 2);
+      prev = s;
+    }
+    return pcm;
+  };
+}
+
+// Reply text → raw 8 kHz µ-law → one Twilio media message (any length is fine).
+async function say(twilio: WebSocket, streamSid: string, text: string) {
+  const res = await fetch("https://api.geko.sh/v1/audio/speech", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${process.env.GEKO_API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ input: text, voice: "Aigerim", nfe: 16, response_format: "ulaw_8000" }),
+  });
+  if (!res.ok) throw new Error(`geko ${res.status}: ${await res.text()}`);
+  const payload = Buffer.from(await res.arrayBuffer()).toString("base64");
+  twilio.send(JSON.stringify({ event: "media", streamSid, media: { payload } }));
+}
+
+new WebSocketServer({ port: 8080 }).on("connection", (twilio) => {
+  const toPcm16 = makeConverter();
+  const stt = geko.stt.stream({ endOfUtteranceMs: 250 });
+  let streamSid = "";
+
+  twilio.on("message", (raw) => {
+    const msg = JSON.parse(raw.toString());
+    if (msg.event === "start") streamSid = msg.start.streamSid;
+    // Queued on the stream promise, so no audio is lost while it opens. Failures surface below.
+    if (msg.event === "media") stt.then((s) => s.send(toPcm16(msg.media.payload))).catch(() => {});
+    if (msg.event === "stop") stt.then((s) => s.stop()).catch(() => {});
+  });
+
+  (async () => {
+    for await (const event of await stt) {
+      if (event.type === "end_of_turn") await say(twilio, streamSid, await yourAgent(event.text)); // yours
+      if (event.type === "error") console.error(event.message);
+    }
+  })().catch(console.error);
+});
+```
+
+When the caller talks over a reply, send Twilio `{"event":"clear","streamSid":…}` to drop the audio it has buffered. On an A-law trunk, ask for `alaw_8000` and decode A-law instead.

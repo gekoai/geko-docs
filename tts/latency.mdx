@@ -11,7 +11,7 @@ Two things dominate how fast you get audio and how good it sounds: the **`nfe`**
 
 | `nfe` | Use it for |
 | --- | --- |
-| `16` | Low-latency / interactive — noticeably faster, very usable quality. |
+| `16` | Low-latency / interactive — roughly halves time-to-first-audio, at some cost in quality. Very usable on a call. |
 | `32` (default) | Best quality — narration, published audio, anything you'll ship. |
 
 ```ts
@@ -25,19 +25,19 @@ Rule of thumb: start at `32`; drop to `16` when responsiveness matters more than
 
 The GPU backend **scales to zero when idle** to save cost. Consequences:
 
-- The **first** request after an idle period pays a cold start — **~20 s** for the model to load and warm up.
-- After a request, the service stays **warm for a few minutes**, so follow-up calls are fast.
+- The **first** request after ~15 minutes idle pays a cold start — **~20–36 s** while a GPU starts and the model loads.
+- After a request, the service stays **warm for ~15 minutes**, so follow-up calls are fast.
 - The SDK's default **120 s** timeout is sized for this. Don't lower it below what a cold start needs unless you know the service is warm.
 
 <Tip>
-  **Warming up ahead of time:** before a latency-sensitive session or a burst you can see coming, send `POST https://api.geko.sh/v1/warm` with your key. It wakes both GPU services, returns `202` immediately, and is not billed — send it ~20 s ahead. `geko.health()` does **not** warm anything: `/health` is answered without touching a GPU. Always-on warmth is a server-side deployment choice. See [cold starts](/limits#cold-starts).
+  **Warming up ahead of time:** before a latency-sensitive session or a call window, call `geko.warm()` (or send `POST https://api.geko.sh/v1/warm` with your key). It wakes both GPU services, returns `202` immediately, and is not billed — send it ~30 s ahead. `geko.health()` does **not** warm anything: `/health` is answered without touching a GPU. Always-on warmth is a server-side deployment choice. See [cold starts](/limits#cold-starts).
 </Tip>
 
 ## Other factors
 
-- **Text length.** Longer text = longer synthesis (roughly linear). Break very long inputs into sentences/paragraphs and synthesize in parallel if you need throughput.
+- **Text length.** Longer text = longer synthesis (roughly linear). For multi-sentence text, use [`tts.stream()`](/tts/streaming) so audio starts after the first sentence.
 - **`speed`.** Changes playback pace (0.5–2), not generation time.
-- **Concurrency.** Independent requests run concurrently; the SDK doesn't serialize them.
+- **Concurrency.** Each GPU synthesizes one request at a time, so concurrent requests queue behind each other. When every GPU stays busy for 90 s you get `429`. See [capacity](/limits#capacity-and-rate-limits).
 
 ## Measuring
 

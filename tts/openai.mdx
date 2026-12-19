@@ -4,7 +4,7 @@ sidebarTitle: "openai compatibility"
 description: "point the OpenAI speech SDK at Geko by changing two lines."
 ---
 
-Geko exposes an **OpenAI-compatible** speech endpoint at `POST /v1/audio/speech`. If you already use OpenAI's TTS, switch to Geko by changing the **base URL** and **model** — the rest of your code stays the same.
+Geko exposes an **OpenAI-compatible** speech endpoint at `POST /v1/audio/speech`. If you already use OpenAI's TTS, switch to Geko by changing the **base URL** and key — OpenAI model and voice names are accepted, so the rest of your code stays the same.
 
 <Note>
   This page is the **synthesis** shim (`audio.speech`). For the transcription shim that replaces `whisper-1` — `audio.transcriptions`, on the same host — see [speech-to-text → OpenAI compatibility](/stt/openai).
@@ -23,9 +23,9 @@ const client = new OpenAI({
 
 const res = await client.audio.speech.create({
   model: "tts-1",            // OpenAI ids are accepted + mapped to Geko's default
-  voice: "Aigerim",          // a Geko voice name
+  voice: "Aigerim",          // a Geko voice name ("alloy" etc. map to the default)
   input: "Сәлеметсіз бе!",
-  response_format: "wav",    // "wav" or "pcm"
+  response_format: "wav",    // or pcm, mp3, opus, aac, flac, ulaw_8000, alaw_8000
 });
 
 await writeFile("hello.wav", Buffer.from(await res.arrayBuffer()));
@@ -34,6 +34,7 @@ await writeFile("hello.wav", Buffer.from(await res.arrayBuffer()));
 ## Python (openai SDK)
 
 ```python
+import os
 from openai import OpenAI
 
 client = OpenAI(
@@ -52,10 +53,27 @@ res.stream_to_file("hello.wav")
 
 ## Notes & differences
 
-- **Voices** are Geko voice names (`Aigerim`, `Arman`, …) — not OpenAI's (`alloy`, etc.). Fetch the live list from [`/v1/voices`](/tts/voices).
+- **Voices** are Geko voice names (`Aigerim`, `Arman`, …), case-insensitive. OpenAI's voice names (`alloy`, `ash`, `ballad`, `coral`, `echo`, `fable`, `nova`, `onyx`, `sage`, `shimmer`, `verse`) map to the default voice, so unmodified OpenAI code works. Any other unknown name is a `400` that lists the valid voices. Fetch the live list from [`/v1/voices`](/tts/voices).
 - **`model`**: OpenAI ids (`tts-1`, `tts-1-hd`, `gpt-4o-mini-tts`) are accepted and mapped to Geko's default model; or pass a Geko model id like `tokay-kk-v1`.
-- **`response_format`**: `wav` (default) and `pcm` (raw 16-bit PCM @ 24 kHz) are supported. `mp3`/`opus`/`aac`/`flac` return `400` for now — [convert with `ffmpeg`](/tts/playing-audio) or use the [native SDK](/sdk/typescript).
+- **`input`** is capped at **5,000 characters** — longer returns `413`. Split it, or use [streaming](/tts/streaming).
 - For streaming and the full typed surface, prefer the [`@gekoai/sdk`](/sdk/typescript) client.
+
+## Output formats
+
+Set `response_format` to get audio in the shape you need — no `ffmpeg` on your side.
+
+| `response_format` | What you get |
+| --- | --- |
+| `wav` (default) | WAV, 24 kHz, 16-bit PCM, mono |
+| `pcm` | raw 16-bit PCM, 24 kHz, mono — no header |
+| `mp3` | MP3 |
+| `opus` | Opus in an Ogg container |
+| `aac` | AAC (ADTS) |
+| `flac` | FLAC |
+| `ulaw_8000` | raw 8 kHz mono µ-law, no header — what Twilio Media Streams carry |
+| `alaw_8000` | raw 8 kHz mono A-law, no header — what Kazakhstan and European phone trunks carry |
+
+Anything else is a `400`. These formats are on `/v1/audio/speech` only; `/v1/tts` and `/v1/tts/stream` always return WAV. For phone lines, see [telephony](/guides/telephony).
 
 <Note>
   This endpoint is a thin compatibility shim over the same engine as [`POST /v1/tts`](/api/reference) — handy for dropping Geko into tools that already speak OpenAI.

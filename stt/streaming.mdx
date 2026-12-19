@@ -7,7 +7,7 @@ description: "transcribe speech as it is spoken over a websocket. partial result
 Send audio while it is being spoken and get transcripts back before the speaker finishes. Built for the case where waiting is not an option — a voice agent that has to answer, or live captions.
 
 <Warning>
-  **If you have a file, don't use this.** [`transcribe()`](/stt) is more accurate on long audio — the model sees whole utterances instead of a growing tail — and costs **a third as much**. Streaming exists for live audio, not for convenience.
+  **If you have a file, don't use this.** [`transcribe()`](/stt) is more accurate on long audio — the model sees whole utterances instead of a growing tail — and costs **less than half as much** (2.5 credits per audio-second against 6). Streaming exists for live audio, not for convenience.
 </Warning>
 
 ## The endpoint
@@ -16,11 +16,13 @@ Send audio while it is being spoken and get transcripts back before the speaker 
 wss://api.geko.sh/v1/stream
 ```
 
-Authenticate with the same `sk-geko-…` key as everything else, either as an `Authorization: Bearer …` header or — since browsers cannot set headers on a WebSocket — as a `?key=` query parameter.
+Authenticate with the same `sk-geko-…` key as everything else, either as an `Authorization: Bearer …` header or — since browsers cannot set headers on a WebSocket — as a `?key=` query parameter. Same host as the rest of the API.
 
-Same host as the rest of the API. SDK `0.7.0` and earlier default to a retired host, so pass `url: "wss://api.geko.sh/v1/stream"` to `geko.stt.stream()` until you upgrade.
+<Warning>
+  **Don't ship your main key to a browser.** A `?key=` in browser code is public. In production, relay the socket through your backend, or hand the browser a separate key your server issues and can revoke.
+</Warning>
 
-Audio must be **PCM16-LE, mono, 16 kHz**. Nothing is resampled server-side: guessing the sample rate of a raw byte stream is how audio ends up silently transcribed at the wrong pitch. Resample before you send.
+Audio must be **PCM16-LE, mono, 16 kHz**. Nothing is resampled server-side: guessing the sample rate of a raw byte stream is how audio ends up silently transcribed at the wrong pitch. Resample before you send (phone audio: see [telephony](/guides/telephony)). Frames can be any length, odd byte counts included — a sample split across two frames is fine.
 
 ## TypeScript
 
@@ -32,10 +34,16 @@ const stream = await geko.stt.stream({ endOfUtteranceMs: 200 }); // optional, se
 
 // Read results in one place…
 (async () => {
-  for await (const event of stream) {
-    if (event.type === "partial") process.stdout.write(`\r${event.text}`);
-    if (event.type === "final") console.log(`\n${event.text}`);
-    if (event.type === "done") console.log(`billed ${event.credits_charged} credits`);
+  try {
+    for await (const event of stream) {
+      if (event.type === "partial") process.stdout.write(`\r${event.text}`);
+      if (event.type === "final") console.log(`\n${event.text}`);
+      if (event.type === "done") console.log(`billed ${event.credits_charged} credits`);
+      if (event.type === "error") console.error(event.message); // the iterator ends after this
+    }
+  } catch (err) {
+    // GekoStreamError: the socket dropped before `done`. Check err.retryable and reconnect.
+    console.error(err);
   }
 })();
 
@@ -43,6 +51,8 @@ const stream = await geko.stt.stream({ endOfUtteranceMs: 200 }); // optional, se
 for await (const chunk of microphone) stream.send(chunk);
 stream.stop();
 ```
+
+The server can send an `error` event at any point; iteration ends right after it, so check for it. A socket that drops without `done` makes the loop throw a `GekoStreamError` instead of ending quietly.
 
 <Note>
   Node 20 has no global `WebSocket` — it stabilised in Node 22. On Node 20 either upgrade or pass one in: `geko.stt.stream({ webSocket: (await import("ws")).WebSocket })`. The SDK itself stays dependency-free.
@@ -138,7 +148,7 @@ Pass the entities likely to occur — brands, tariff names, streets — and the 
 favours them when the audio is genuinely ambiguous:
 
 ```
-wss://…/v1/stream?context=halyk,kaspi,журавлева
+wss://api.geko.sh/v1/stream?context=halyk,kaspi,журавлева
 {"type":"config","context":["dx5 mix","алатау"]}     ← replaceable mid-call
 ```
 
@@ -155,7 +165,7 @@ Transcripts are verbatim by default — the model spells numbers out, because th
 was said. If the text feeds an LLM or a CRM, ask for digits:
 
 ```
-wss://…/v1/stream?numerals=digits          → "тариф за 5500 тенге в месяц"
+wss://api.geko.sh/v1/stream?numerals=digits  → "тариф за 5500 тенге в месяц"
 {"type":"config","numerals":"words"}       → switchable mid-call, acknowledged
 ```
 
@@ -195,7 +205,7 @@ A connection that can't be served is refused **before the socket opens**, with a
 | `402` | Out of credits. | Top up in the [console](https://app.geko.sh). |
 | `503` | The auth backend is briefly unavailable. | Retry with backoff. |
 
-If the key is fine but the streaming backend itself can't be reached, the socket is **accepted and immediately closed** with code **`1013`** and reason `stream backend unavailable, retry` — a capacity problem, not your fault. Reconnect with backoff.
+If the key is fine but no streaming capacity is free — every GPU busy, or one still starting — the gateway keeps trying for up to **90 s**. If it still can't connect, the socket is **accepted and immediately closed** with code **`1013`** and reason `stream backend unavailable, retry`. `1013` means "at capacity or starting", not your fault and not billed. Reconnect with backoff; the SDK throws a `GekoStreamError` with `retryable: true`.
 
 <Note>
   Browsers hide the handshake status from JavaScript: any refusal surfaces there as close code `1006` with no reason. Server-side clients (`ws`, Python `websockets`) see the status.
@@ -207,11 +217,11 @@ When the **server** ends the session it closes with code `1000` and a reason you
 
 ## Cold starts
 
-The service scales to zero, so the first connection after an idle period waits while a GPU instance comes up: **~20 seconds** for the model to load and warm up. The container re-warms its decode paths before accepting the socket, so the first request on a fresh container behaves exactly like the thousandth. Connections after that open in well under a second, and the first partial arrives about 1s in — a little behind the steady-state 0.5s cadence, because the opening moments of a stream rarely contain enough speech to decode into words yet.
+The service scales to zero after ~15 minutes idle, so the next connection waits while a GPU instance comes up: **~20–36 seconds** for the model to load and warm up. The container re-warms its decode paths before accepting the socket, so the first request on a fresh container behaves exactly like the thousandth. Connections after that open in well under a second, and the first partial arrives about 1s in — a little behind the steady-state 0.25s cadence, because the opening moments of a stream rarely contain enough speech to decode into words yet.
 
 Consequences worth designing for:
 
-- **Warm up before the call.** Send `POST https://api.geko.sh/v1/warm` with your key ~20 s before you expect to connect — when a call is being routed, or your agent starts up. It wakes the transcription and synthesis GPUs, returns `202` at once, and is not billed. See [cold starts](/limits#cold-starts).
+- **Warm up before the call.** Send `POST https://api.geko.sh/v1/warm` with your key ~30 s before you expect to connect — when a call is being routed, or your agent starts up. It wakes the transcription and synthesis GPUs, returns `202` at once, and is not billed. See [cold starts](/limits#cold-starts).
 - **Set a generous handshake timeout.** Many WebSocket clients default to 10s, which is not enough to survive a cold start. The SDK defaults to 60s and exposes `openTimeout`.
 - **Don't park an idle "spare" socket to dodge the cold start.** It doesn't work — a socket with no audio is closed after 30s — and it holds GPU capacity that other calls could be using. Connect when the call starts; a warm handshake is sub-second.
 - **For a demo or a call window, ask us to pin a warm container.** It removes the cold start entirely. [Get in touch](mailto:amirlan@geko.sh).

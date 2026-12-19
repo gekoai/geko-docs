@@ -133,7 +133,7 @@ async function transcribe(file: File) {
 ## Serverless notes
 
 <Note>
-  **Cold starts:** both GPU backends scale to zero, so the first request after idle takes ~20 s. Raise your function's max duration (e.g. Next.js `maxDuration`) and keep the SDK's default 120 s timeout. If you can see a burst coming, `POST https://api.geko.sh/v1/warm` with your key wakes both services ahead of it (see [cold starts](/limits#cold-starts)).
+  **Cold starts:** both GPU backends scale to zero after ~15 minutes idle, so the next request takes ~20–36 s. Raise your function's max duration (e.g. Next.js `maxDuration`) and keep the SDK's default 120 s timeout. If you can see a burst coming, `POST https://api.geko.sh/v1/warm` with your key wakes both services ahead of it (see [cold starts](/limits#cold-starts)).
 </Note>
 
 - **Reuse the client:** construct `new Geko(...)` once at module scope, not per request. One client covers both directions.

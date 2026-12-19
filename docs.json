@@ -126,7 +126,8 @@
             "icon": "book-open",
             "pages": [
               "guides/frameworks",
-              "guides/voice-agents"
+              "guides/voice-agents",
+              "guides/telephony"
             ]
           },
           {

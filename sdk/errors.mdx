@@ -3,13 +3,13 @@ title: "errors & retries"
 description: "typed errors, automatic retries, timeouts, and cancellation."
 ---
 
-The SDK throws two error types, and retries transient failures automatically. Both apply identically to `tts.*` and `stt.*` — same credentials, same retry policy, one host (`https://api.geko.sh`).
+The SDK throws four error types, and retries a failure automatically only when it is safe to. Both apply identically to `tts.*` and `stt.*` — same credentials, same retry policy, one host (`https://api.geko.sh`).
 
 ## Error types
 
 ### `GekoError`
 
-The API responded with a non-2xx status. Carries the HTTP `status` and the server's `detail` message.
+The API responded with a non-2xx status. Carries the HTTP `status` and the server's `detail` message. The other three types extend it, so one `instanceof GekoError` check catches everything the SDK throws.
 
 ```ts
 import { GekoError } from "@gekoai/sdk";
@@ -23,9 +23,13 @@ try {
 }
 ```
 
+### `GekoInsufficientCreditsError`
+
+Out of credits (`402`). `retryable` is always `false` — top up in the [console](https://app.geko.sh); retrying can't help.
+
 ### `GekoConnectionError`
 
-Extends `GekoError` (with `status === 0`). The request never reached the server — a network failure or a client-side timeout. Check `timedOut` and `cause`.
+`status === 0`. The request never got a response — a network failure or a client-side timeout. Check `timedOut` and `cause`.
 
 ```ts
 import { GekoError, GekoConnectionError } from "@gekoai/sdk";
@@ -43,28 +47,54 @@ try {
 }
 ```
 
+### `GekoStreamError`
+
+A live transcription stream (`stt.stream()`) failed: the server reported an error, the socket dropped before `done`, or the service was busy or still starting. Check `retryable` and reconnect; `closeCode` / `closeReason` say how the socket ended.
+
+```ts
+import { GekoStreamError } from "@gekoai/sdk";
+
+try {
+  for await (const event of stream) {
+    if (event.type === "error") console.error(event.message); // the stream ends after this
+  }
+} catch (err) {
+  if (err instanceof GekoStreamError && err.retryable) {
+    // open a new stream and carry on
+  } else {
+    throw err;
+  }
+}
+```
+
 ### `TypeError`
 
 Thrown **before any request** for argument mistakes the SDK can catch locally — `stt.transcribe()` with both `audio` and `url` (or neither), empty `audio`, or a negative `estimateCredits()` duration. These aren't API errors and never count against your balance.
 
 ## Status codes
 
-| Status | Meaning | Retried? |
+| Status | Meaning | Retried by the SDK? |
 | --- | --- | --- |
-| `400` | Bad request (empty `text`, unknown value, or `srt`/`vtt` on transcription). | No |
+| `400` | Bad request — empty or unspeakable `text`, `nfe` / `speed` out of range or the wrong type, an unknown voice (the message lists the valid ones), a bad `?url=`, or audio that can't be decoded. | No |
 | `401` | Missing or invalid API key. | No |
-| `404` | Unknown model or voice. | No |
-| `402` | Out of credits — top up in the console. | **No** (a retry can't create credits) |
-| `413` | Audio longer than **2 hours**, or an upload over **32 MiB** — split it, or pass `url` so the server fetches it. Transcription only. | No |
-| `429` | Busy — no GPU capacity was free in time. Not processed, not billed. | No — safe for you to retry with backoff, honoring `Retry-After` |
-| `408` `409` `500` `502` `503` `504` | Transient / server-side. | **Yes** |
-| network / timeout | No response received. | **Yes** |
+| `402` | Out of credits — top up in the console. | **Never** (a retry can't create credits) |
+| `404` | Unknown model. | No |
+| `413` | Text over **5,000** characters (**20,000** on `tts.stream`) — split it or stream it; audio longer than **2 hours**; or an upload over **32 MiB** — pass `url` so the server fetches it. | No |
+| `429` | Busy — every GPU was busy, even after the gateway kept retrying for up to 90 s. Not processed, not billed. | **Yes** |
+| `502` `503` `504` | Gateway or GPU service unavailable. | **Yes** |
+| `408` `409` `500` | Server-side error. | Reads (`GET`) only |
+| connection refused, DNS, unreachable | The request was never sent. | **Yes** |
+| timeout, or a connection dropped mid-request | The server may already have done (and billed) the work. | Reads (`GET`) only — **never** on billed calls |
 
 `402` applies to **both** products at once — it's [one balance](/billing), so synthesis and transcription stop together. (Before 2026-12-09 the API answered out-of-credits with `429`; it is now always `402`, and `429` only ever means "busy".)
 
 ## Automatic retries
 
-On transient failures the SDK retries with **exponential backoff + jitter** (default **2** retries), honoring a `Retry-After` header when present.
+The SDK retries with **exponential backoff + full jitter** (default **2** retries), honoring a `Retry-After` header when present. What it retries depends on whether repeating the request could charge you twice:
+
+- **Reads** (`GET`: models, voices, health) — network errors, timeouts, `408`/`409`/`5xx`, and `429`.
+- **Billed calls** (`tts.create()`, `stt.transcribe()`, opening `tts.stream()`) — only when the server provably never ran the request: connection refused / DNS / unreachable, and `429`, `502`, `503`, `504` from the gateway.
+- **Out of credits** (`402`) — never.
 
 ```ts
 const geko = new Geko({
@@ -74,13 +104,13 @@ const geko = new Geko({
 });
 ```
 
-Transcription uploads audio as an octet-stream rather than multipart, which keeps the request body **replayable** — so `stt.transcribe()` gets the same retry-on-5xx behavior as everything else.
+Transcription uploads audio as an octet-stream rather than multipart, so the body can be replayed when a retry is safe.
 
-`tts.stream()` is the one exception: a partially consumed stream can't be replayed, so streams are **never** retried. Bound them with a per-call `timeout` and cancel with an `AbortSignal`.
+**Streams.** `tts.stream()` is retried only while it opens; once audio has arrived nothing is retried, because a partial stream can't be replayed. `stt.stream()` is never retried for you: on a `GekoStreamError` with `retryable: true`, open a new stream.
 
 ## Timeouts & cancellation
 
-The default timeout is **120 s** (generous, because a scaled-to-zero GPU can cold-start slowly). Override per client or per call, and cancel with an `AbortSignal`:
+The default timeout is **120 s** — generous, because the first request after an idle period waits ~20–36 s for a GPU to start. Override per client or per call, and cancel with an `AbortSignal`:
 
 ```ts
 const controller = new AbortController();
@@ -94,9 +124,11 @@ const audio = await geko.tts.create({
 
 A user-triggered `abort()` propagates as-is (it is **not** retried or wrapped). A client-side timeout surfaces as a `GekoConnectionError` with `timedOut === true`.
 
-<Warning>
-  **Double-billing on a retried timeout.** A `tts.create()` or `stt.transcribe()` call that times out client-side is retried by default. In the rare case the original request had already succeeded server-side, you could be billed twice. If you need strict once-only semantics, set `maxRetries: 0` and handle retries yourself.
-</Warning>
+On `tts.stream()`, `timeout` bounds the wait for the **first** chunk (that is where a cold start lands) and `idleTimeout` — default: the smaller of `timeout` and 30 s — bounds each gap after it, so a long stream is never cut off just for being long. Time your code spends between chunks (playing one) doesn't count.
+
+<Note>
+  **Timeouts are never retried on billed calls.** A `tts.create()` or `stt.transcribe()` that times out throws `GekoConnectionError` with `timedOut: true` instead of being retried, because the server may still finish — and bill — the work. Retry it yourself if a possible second charge is acceptable. For long audio files, raise the per-call `timeout` (see [long recordings](/stt#long-recordings)).
+</Note>
 
 ## Next steps
 
