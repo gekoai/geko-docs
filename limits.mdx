@@ -52,7 +52,15 @@ There is no per-key rate limit. What bounds throughput is GPU capacity:
 - **Text-to-speech runs one synthesis at a time per GPU**, so concurrent requests queue. Long text is synthesized sentence by sentence, so a long request doesn't hold the line for long.
 - **When every GPU is busy**, the gateway keeps retrying your request for up to **90 s**. If nothing frees up, you get `429` — or, on a live stream, a close with code `1013` and reason `stream backend unavailable, retry`. Either way the request was not processed and not billed.
 
-{/* MEASURED: concurrency numbers */}
+Measured on the default deployment (2026-12-19):
+
+| Workload | Comfortable | What you see beyond it |
+| --- | --- | --- |
+| Live streaming transcription | about **3 simultaneous streams** — final transcript ~0.35 s after the speaker stops | latency climbs (5 streams: ~3 s at the slow end); streams are never cut, they slow down |
+| Batch transcription | **~50× realtime** in total — about 50 hours of audio per hour; 32 parallel requests all succeed | requests queue: 32 at once take ~3 s each instead of ~0.6 s |
+| Text-to-speech | one sentence at a time per GPU, ~1.5–2 s each | 8 at once wait ~12 s each |
+
+Need more simultaneous live calls? Tell us your expected peak — capacity is raised per account.
 
 Two statuses tell you to stop, and they mean different things:
 
