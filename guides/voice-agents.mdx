@@ -15,9 +15,9 @@ Both halves matter for Kazakh specifically: the caller may switch between Kazakh
 
 Two settings and one habit do most of the work:
 
-- **`nfe: 16`.** Half the diffusion steps of the default `32`, noticeably faster, still very usable for a conversation. Save `32` for narration you'll ship. See [latency & quality](/tts/latency).
-- **Stream both directions.** Use `stt.stream()` so the transcript exists *while the caller talks* (a final lands ~0.4 s after they stop, at a 200 ms threshold), and `tts.stream()` so playback starts on the first sentence instead of the full reply.
-- **Mind the first call after a lull.** Both GPU services scale to zero when idle; a cold start is ~20 s. Send `POST https://api.geko.sh/v1/warm` with your key when a call is being routed — it wakes both services, returns at once, and isn't billed — and set a generous connect timeout (the SDK defaults to 60 s). Don't park idle "spare" sockets to dodge it: they're closed after 30 s of silence. For a scheduled call window, [ask us to pin a container](mailto:amirlan@geko.sh).
+- **`nfe: 16`.** Half the diffusion steps of the default `32`: roughly halves time-to-first-audio, at some cost in quality. Still very usable for a conversation. Save `32` for narration you'll ship. See [latency & quality](/tts/latency).
+- **Stream both directions.** Use `stt.stream()` with `endOfUtteranceMs` around 200–300 so the transcript exists *while the caller talks* (a final lands ~0.4 s after they stop, at 200 ms), and answer on `end_of_turn`, not on every final. Use `tts.stream()` (`/v1/tts/stream`) for multi-sentence replies, so playback starts on the first sentence instead of the full reply.
+- **Mind the first call after a lull.** Both GPU services scale to zero after ~15 minutes idle; the next request waits ~20–36 s while a GPU starts. Send `POST https://api.geko.sh/v1/warm` with your key when a call is being routed — it wakes both services, returns at once, and isn't billed — and set a generous connect timeout (the SDK defaults to 60 s). Don't park idle "spare" sockets to dodge it: they're closed after 30 s of silence. For a scheduled call window, [ask us to pin a container](mailto:amirlan@geko.sh).
 
 ## Choosing a voice
 
@@ -29,7 +29,7 @@ Pick one that fits the role. `Aigerim` (warm, professional) reads well for recep
 
 ## Listening: caller audio to text
 
-Open one [stream](/stt/streaming) per call and feed it the line audio continuously — **silence included**, because the silence is how the server knows the caller stopped. Every `final` is a completed turn: end-of-utterance detection happens server-side, tuned by you, so your telephony layer does not need its own silence detector.
+Open one [stream](/stt/streaming) per call and feed it the line audio continuously — **silence included**, because the silence is how the server knows the caller stopped. **Answer on `end_of_turn`, not on `final`.** A `final` fires at every pause, including a breath mid-thought; `end_of_turn` fires only when the silence persists (1 s by default, `endOfTurnMs` to change it) and carries everything said since the last turn. Turn detection happens server-side, so your telephony layer does not need its own silence detector.
 
 ```ts
 import { Geko } from "@gekoai/sdk";
@@ -37,7 +37,7 @@ import { Geko } from "@gekoai/sdk";
 const geko = new Geko({ apiKey: process.env.GEKO_API_KEY });
 
 async function listen(callAudio: AsyncIterable<Buffer>, onTurn: (text: string) => void) {
-  // 200ms: a final ~0.4s after the caller stops. Raise it for slow, deliberate speakers.
+  // 200ms: finals ~0.4s after the caller stops. end_of_turn waits for the silence to last (default 1000ms).
   const stream = await geko.stt.stream({ endOfUtteranceMs: 200 });
 
   (async () => {
@@ -46,14 +46,15 @@ async function listen(callAudio: AsyncIterable<Buffer>, onTurn: (text: string) =
   })();
 
   for await (const event of stream) {
-    if (event.type === "final") onTurn(event.text); // the server decided the turn ended
+    if (event.type === "end_of_turn") onTurn(event.text); // the caller finished: your turn
+    if (event.type === "error") console.error(event.message); // the stream ends after this
   }
 }
 ```
 
-While the caller is still talking, a `partial` arrives every half-second. Each one carries `audio_to` — how far into your audio the transcript has reached — so you can start the LLM on a stable prefix *before* the turn closes, and let the `final` merely confirm it.
+While the caller is still talking, a `partial` arrives every 0.25 s. Each one carries `audio_to` — how far into your audio the transcript has reached — so you can start the LLM on a stable prefix *before* the turn closes, and let `end_of_turn` confirm it.
 
-If your transport hands you complete recordings instead of a live line — voicemail, an uploaded file, a post-call pipeline — use [`stt.transcribe()`](/stt): it is more accurate on whole utterances and a third of the price.
+If your transport hands you complete recordings instead of a live line — voicemail, an uploaded file, a post-call pipeline — use [`stt.transcribe()`](/stt): it is more accurate on whole utterances and less than half the price.
 
 <Note>
   Transcripts are **lowercase and unpunctuated** — the model's output vocabulary contains neither. That is usually fine for an LLM prompt, but don't feed it somewhere that expects sentence case. See [the STT overview](/stt).
@@ -71,8 +72,9 @@ async function* sentences(chunks: AsyncIterable<string>) {
   for await (const piece of chunks) {
     buf += piece;
     let m: RegExpMatchArray | null;
-    // flush each completed sentence as it appears
-    while ((m = buf.match(/[^.!?…]*[.!?…]+\s*/))) {
+    // flush each completed sentence as it appears. A terminator only ends a
+    // sentence when whitespace follows it, so "5.5" or "3.14" stays whole.
+    while ((m = buf.match(/^[\s\S]*?[.!?…]+\s+/))) {
       yield m[0].trim();
       buf = buf.slice(m[0].length);
     }
@@ -104,24 +106,31 @@ export async function* speak(
 Wiring both ends together, one caller turn end to end:
 
 ```ts
-const controller = new AbortController();
+let controller = new AbortController();
 
-async function handleTurn(turnAudio: Buffer) {
-  const { text } = await hear(turnAudio);   // geko: caller audio → text
-  const llmTextStream = yourModel(text);    // yours: text → streamed reply
-  for await (const wav of speak(llmTextStream, controller.signal)) {
-    playToCaller(wav);                      // geko: reply text → audio
+async function reply(text: string) {
+  controller.abort();                          // a new turn cuts off the previous reply
+  const turn = (controller = new AbortController());
+  try {
+    const llmTextStream = yourModel(text);     // yours: text → streamed reply
+    for await (const wav of speak(llmTextStream, turn.signal)) {
+      playToCaller(wav);                       // geko: reply text → audio
+    }
+  } catch (err) {
+    if (!turn.signal.aborted) console.error("reply failed", err);
   }
 }
+
+await listen(callAudio, reply);                // geko: your line audio → text; reply() runs once per turn
 
 // caller starts talking over the agent (barge-in) → stop speaking:
 // controller.abort();
 ```
 
-The pieces outside Geko — the phone/SIP transport, turn detection, and the LLM — are yours to wire up. Batching on sentence boundaries keeps latency low without chopping words: each unit is big enough to sound natural and small enough to start fast.
+The pieces outside Geko — the phone/SIP transport and the LLM — are yours to wire up. Batching on sentence boundaries keeps latency low without chopping words: each unit is big enough to sound natural and small enough to start fast. On a phone line, see [telephony](/guides/telephony) for converting call audio.
 
 <Note>
-  Streams aren't retried, so on a live call bound each turn with a per-call `timeout` and use `signal` to cancel on barge-in or hang-up. Transcription *is* retried on transient failures. See [Errors & retries](/sdk/errors).
+  A TTS stream is retried only while it opens; once audio is flowing nothing is retried. `timeout` bounds the wait for the **first** chunk and `idleTimeout` (default: the smaller of `timeout` and 30 s) bounds each gap after it, so a long reply is never cut off just for being long. Use `signal` to cancel on barge-in or hang-up. If the transcription socket drops, iteration throws a `GekoStreamError` — check `retryable` and reconnect. See [Errors & retries](/sdk/errors).
 </Note>
 
 ## Next steps
@@ -137,6 +146,6 @@ The pieces outside Geko — the phone/SIP transport, turn detection, and the LLM
     `nfe`, cold starts, and keeping the backend warm.
   </Card>
   <Card title="Errors & retries" icon="shield-check" href="/sdk/errors">
-    Timeouts, cancellation, and why streams don't retry.
+    Timeouts, cancellation, and what gets retried.
   </Card>
 </CardGroup>

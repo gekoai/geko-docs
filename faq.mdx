@@ -7,11 +7,11 @@ description: "common questions and fixes."
 <AccordionGroup>
 
 <Accordion title="My first request is slow or times out">
-  The GPUs scale to zero when idle, so the first call after a quiet period pays a **cold start** of ~20 s; the next calls are fast. Keep the SDK's default 120 s timeout, and before a latency-sensitive session send `POST /v1/warm` with your key — it wakes both services and returns at once. `/health` no longer warms anything: it's answered without touching a GPU. See [Cold starts](/limits#cold-starts).
+  The GPUs scale to zero after ~15 minutes idle, so the next call pays a **cold start** of ~20–36 s while a GPU starts; the calls after it are fast. Keep the SDK's default 120 s timeout, and before a latency-sensitive session send `POST /v1/warm` with your key (`geko.warm()` in the SDK) — it wakes both services and returns at once. `/health` no longer warms anything: it's answered without touching a GPU. See [Cold starts](/limits#cold-starts).
 </Accordion>
 
 <Accordion title="Everything stopped working on 2026-12-09">
-  You're probably still calling a retired `*.modal.run` host — those no longer serve requests. Since 2026-12-09 every endpoint lives on **`https://api.geko.sh`** (streaming: `wss://api.geko.sh/v1/stream`). Update your base URL; on SDK `0.7.0` or earlier pass `baseUrl` and `sttBaseUrl` (see [the SDK options](/sdk/typescript#options)).
+  You're probably still calling a retired `*.modal.run` host — those no longer serve requests. Since 2026-12-09 every endpoint lives on **`https://api.geko.sh`** (streaming: `wss://api.geko.sh/v1/stream`). Update your base URL; on SDK `0.7.0` or earlier, upgrade to `0.8.1`, which defaults to it (see [the SDK options](/sdk/typescript#options)).
 </Accordion>
 
 <Accordion title="I'm getting 401 Unauthorized">
@@ -23,7 +23,7 @@ description: "common questions and fixes."
 </Accordion>
 
 <Accordion title="I'm getting 429">
-  The API was busy: no GPU capacity was free in time, so your request wasn't processed or billed. It is safe to retry — back off exponentially and honor the `Retry-After` header when there is one. (Out of credits is `402`, never `429`.)
+  The API was busy: every GPU stayed busy for the 90 s the gateway kept retrying, so your request wasn't processed or billed. It is safe to retry — back off exponentially and honor the `Retry-After` header when there is one. The SDK does this for you. (Out of credits is `402`, never `429`.) See [capacity](/limits#capacity-and-rate-limits).
 </Accordion>
 
 <Accordion title="I'm getting 413 on a transcription">
@@ -47,7 +47,7 @@ description: "common questions and fixes."
 </Accordion>
 
 <Accordion title="How do I get MP3 or Opus instead of WAV?">
-  Synthesis returns WAV (and raw `pcm` via the OpenAI endpoint) today. Convert locally with `ffmpeg` — see [Playing & saving audio](/tts/playing-audio). Native MP3/Opus is on the [roadmap](/roadmap). For *input* to transcription, MP3 and Opus already work — anything `ffmpeg` reads.
+  Use `POST /v1/audio/speech` with `response_format` set to `mp3`, `opus`, `aac`, `flac` or `pcm` — or `ulaw_8000` / `alaw_8000` for phone lines. See [output formats](/tts/openai#output-formats). `/v1/tts` always returns WAV. For *input* to transcription, MP3 and Opus already work — anything `ffmpeg` reads.
 </Accordion>
 
 <Accordion title="Which voice should I use?">
@@ -55,7 +55,7 @@ description: "common questions and fixes."
 </Accordion>
 
 <Accordion title="How do I stream audio for a voice agent?">
-  Use [`geko.tts.stream()`](/tts/streaming), which yields one WAV chunk per sentence so playback can start sooner. Pair it with `geko.stt.transcribe()` for the listening half — see [Voice agents](/guides/voice-agents) for the full loop.
+  Use [`geko.tts.stream()`](/tts/streaming), which yields one WAV chunk per sentence so playback can start sooner. Pair it with [`geko.stt.stream()`](/stt/streaming) for the listening half — see [Voice agents](/guides/voice-agents) for the full loop.
 </Accordion>
 
 <Accordion title="Can I get word-level timestamps or subtitles?">

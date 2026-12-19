@@ -56,20 +56,21 @@ curl -X POST https://api.geko.sh/v1/tts \
 
 ## Need MP3 / Opus?
 
-The API returns WAV today (MP3/Opus are on the [roadmap](/roadmap)). Convert locally with `ffmpeg` in the meantime:
+Ask for it: [`POST /v1/audio/speech`](/tts/openai#output-formats) takes `response_format` — `mp3`, `opus`, `aac`, `flac`, `pcm` or `wav`.
 
 ```bash
-ffmpeg -i hello.wav -b:a 128k hello.mp3      # MP3
-ffmpeg -i hello.wav -c:a libopus hello.opus  # Opus
+curl -X POST https://api.geko.sh/v1/audio/speech \
+  -H "Authorization: Bearer $GEKO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"input":"Сәлем","voice":"Aigerim","response_format":"mp3"}' \
+  --output hello.mp3
 ```
 
-## Telephony (8 kHz µ-law)
+`/v1/tts` and `tts.create()` always return WAV; convert those with `ffmpeg` if you need to.
 
-For Twilio / SIP you'll want 8 kHz µ-law. Until it's a native output option, transcode:
+## Telephony (8 kHz µ-law / A-law)
 
-```bash
-ffmpeg -i hello.wav -ar 8000 -ac 1 -f mulaw hello.ulaw
-```
+For Twilio or a SIP trunk, set `response_format` to `ulaw_8000` (µ-law, what Twilio carries) or `alaw_8000` (A-law, what Kazakhstan and European trunks carry). You get raw 8 kHz mono audio with no header, ready to send down the line. See [telephony](/guides/telephony).
 
 ## Next steps
 
@@ -84,6 +85,6 @@ ffmpeg -i hello.wav -ar 8000 -ac 1 -f mulaw hello.ulaw
     Feed audio into a real-time voice loop.
   </Card>
   <Card title="Limits & constraints" icon="gauge-high" href="/limits">
-    Output formats and how to get MP3 / µ-law.
+    Text limits, output formats, and capacity.
   </Card>
 </CardGroup>

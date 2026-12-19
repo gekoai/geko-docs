@@ -3,7 +3,7 @@ title: "text normalization"
 description: "how Geko turns numbers, currency, and dates into spoken Kazakh."
 ---
 
-By default (`normalize: true`) Geko expands machine-y text — numbers, currency, percentages, dates, times — into how a Kazakh speaker would actually **say** it, before synthesis. This is why `152` comes out as words, not "one-five-two".
+By default (`normalize: true`) Geko expands machine-y text — numbers, currency, percentages, dates, times, phone numbers — into how a Kazakh speaker would actually **say** it, before synthesis. This is why `152` comes out as words, not "one-five-two".
 
 ```ts
 await geko.tts.create({
@@ -15,13 +15,26 @@ await geko.tts.create({
 
 ## What it handles
 
-- **Numbers** — `152` → spoken cardinal form.
-- **Currency** — `5500 ₸` → the amount in words + "теңге".
-- **Percentages** — `15%` → "…пайыз".
-- **Dates & times** — written forms → spoken forms.
-- Common abbreviations and symbols.
+| You write | It says |
+| --- | --- |
+| `152`, `3,5` | cardinals and decimals: "жүз елу екі", "үш бүтін оннан бес" |
+| `5500 ₸`, `15 500 ₸`, `1 000 000 теңге` | prices, including thousands grouped with spaces: "он бес мың бес жүз теңге". Also `тг`, `$` / `доллар`, and тиын for cents |
+| `15%` | "он бес пайыз" |
+| `25.12.2026`, `2026-12-25` | dates with Kazakh ordinals: "екі мың жиырма алтыншы жылғы жиырма бесінші желтоқсан" |
+| `2026 жылы`, `1991 ж.`, `25 желтоқсан` | years and days as ordinals: "екі мың жиырма алтыншы жылы", "жиырма бесінші желтоқсан" |
+| `15-бап`, `5-сынып`, `40-қабат` | ordinals before common nouns: "он бесінші бап" |
+| `14:30`, `сағат 14:30` | "он төрт сағат отыз минут", "сағат он төрт отыз" |
+| `млн`, `млрд`, `трлн`, `кг`, `км`, `т.б.` | "миллион", "миллиард", "триллион", "килограмм", "километр", "тағы басқа" |
+| `+7 701 234 56 78`, `№152` | phone numbers digit by digit ("плюс жеті жеті нөл бір…"); `№` as "нөмір" |
 
-The normalizer is **Kazakh-specific** (it lives in `serve/normalize.py`). As more languages ship, each gets its own normalizer.
+## What it doesn't do
+
+- **Other abbreviations.** Only the ones above are expanded — write the rest out in full.
+- **Other hyphenated ordinals.** `15-бап` works for a set list of nouns — бап, бөлім, тармақ, сынып, қабат, пәтер, кабинет, курс, ғасыр, орын, топ, тарау, том, үй, көше, аудан, қатар, кезең. Before any other word the number is read as a plain cardinal.
+- **English.** The voice is Kazakh. Russian and Kazakh–Russian code-switching are spoken well; English is not, so spell English words the way they should sound, or avoid them.
+- **Numbers in Russian.** Digits are always read in Kazakh, even inside a Russian sentence. Write the number out in words if you want it in Russian.
+
+The normalizer is **Kazakh-specific**. As more languages ship, each gets its own normalizer.
 
 ## When to turn it off
 

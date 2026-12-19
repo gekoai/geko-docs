@@ -3,7 +3,7 @@ title: "voices"
 description: "the six Kazakh voices of tokay-kk-v1 — and how to audition them."
 ---
 
-Model `tokay-kk-v1` (Kazakh) ships with **six** named voices — three female, three male. Pass one by `name`; omit `voice` and you get the default, **Aigerim**.
+Model `tokay-kk-v1` (Kazakh) ships with **six** named voices — three female, three male. Pass one by `name` (case-insensitive: `aigerim` works too); omit `voice` and you get the default, **Aigerim**. An unknown name returns `400` with the list of valid voices.
 
 ```ts
 await geko.tts.create({ text: "Сәлем", voice: "Aigerim" });

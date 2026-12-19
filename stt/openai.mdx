@@ -33,6 +33,7 @@ const { text } = await openai.audio.transcriptions.create({
 ```
 
 ```python Python
+import os
 from openai import OpenAI
 
 client = OpenAI(
@@ -78,7 +79,7 @@ Not laziness — it is the point. Kazakh and Russian share one output vocabulary
 Both are supported and return real subtitles:
 
 ```bash
-curl -X POST ".../v1/audio/transcriptions" \
+curl -X POST "https://api.geko.sh/v1/audio/transcriptions" \
   -H "Authorization: Bearer $GEKO_API_KEY" \
   -F file=@call.wav \
   -F response_format=srt

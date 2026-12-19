@@ -5,19 +5,13 @@ description: "what's planned but not yet available."
 
 What exists today is the honest, working surface documented throughout these docs — **both directions**:
 
-- **Text-to-speech** — `tts.create`, `tts.stream`, `voices`, `models`, `health`, and the OpenAI-compatible `/v1/audio/speech`.
+- **Text-to-speech** — `tts.create`, `tts.stream`, `voices`, `models`, `health`, and the OpenAI-compatible `/v1/audio/speech` (WAV, PCM, MP3, Opus, AAC, FLAC, and 8 kHz µ-law / A-law for phone lines).
 - **Speech-to-text** — `stt.transcribe` (bytes or URL), `stt.models`, `stt.estimateCredits`, and the OpenAI-compatible `/v1/audio/transcriptions`.
 - Plus **CORS** for browser callers, a typed SDK, and a CLI (`say`, `transcribe`, `voices`, `models`).
 
 <Warning>
   The items below are **planned, not yet available**. Nothing here is callable today — this page exists so you can plan around it. Track progress on [GitHub](https://github.com/gekoai).
 </Warning>
-
-## More output formats
-
-Native **MP3**, **Opus**, and 8 kHz **µ-law** (telephony) alongside WAV/PCM, via the `response_format` parameter — smaller payloads and no client-side transcoding. Until then, [convert with `ffmpeg`](/tts/playing-audio).
-
-_Today synthesis returns WAV (24 kHz, PCM16); the OpenAI-compatible endpoint also supports raw `pcm`. Transcription already accepts any container `ffmpeg` reads on the way **in**._
 
 ## Punctuation & truecasing
 

@@ -23,24 +23,15 @@ const audio = await geko.tts.create({ text: "Сәлем", voice: "Aigerim" }); /
 const { text } = await geko.stt.transcribe({ audio });                    // speech → text
 ```
 
-The client is **namespaced by direction**: text-to-speech under `geko.tts`, speech-to-text under `geko.stt`. Platform-level calls (`models`, `health`) sit on the client itself.
+The client is **namespaced by direction**: text-to-speech under `geko.tts`, speech-to-text under `geko.stt`. Platform-level calls (`models`, `health`, `warm`) sit on the client itself.
 
 <Note>
   Every product answers on one host, `https://api.geko.sh` — one client, one API key, [one credit balance](/billing). You never construct a second client.
 </Note>
 
-<Warning>
-  **SDK `0.7.0` and earlier default to retired hosts** (`*.modal.run`, shut down 2026-12-09). Until the next release, set the base URLs yourself:
-
-  ```ts
-  const geko = new Geko({
-    apiKey: process.env.GEKO_API_KEY,
-    baseUrl: "https://api.geko.sh",
-    sttBaseUrl: "https://api.geko.sh",
-  });
-  // live transcription: geko.stt.stream({ url: "wss://api.geko.sh/v1/stream" })
-  ```
-</Warning>
+<Note>
+  On SDK `0.7.0` or earlier? Upgrade — those versions default to hosts retired on 2026-12-09. `0.8.1` (current) defaults to `https://api.geko.sh`.
+</Note>
 
 ### Options
 
@@ -49,8 +40,9 @@ The client is **namespaced by direction**: text-to-speech under `geko.tts`, spee
 | Option | Type | Default | Notes |
 | --- | --- | --- | --- |
 | `apiKey` | `string` | `process.env.GEKO_API_KEY` | Falls back to `TOKAY_API_KEY`. Required (directly or via env). |
-| `baseUrl` | `string` | see warning above | Text-to-speech base URL. Set to `https://api.geko.sh`. |
-| `sttBaseUrl` | `string` | see warning above | Speech-to-text base URL. Set to `https://api.geko.sh` — the same host. |
+| `baseUrl` | `string` | `$GEKO_BASE_URL`, else `https://api.geko.sh` | Moves every product, streaming included. |
+| `sttBaseUrl` | `string` | `$GEKO_STT_BASE_URL`, else `baseUrl` | Only for a deployment that splits the products. |
+| `sttStreamUrl` | `string` | `$GEKO_STT_STREAM_URL`, else derived from the STT base | `wss://api.geko.sh/v1/stream` by default. |
 | `fetch` | `typeof fetch` | global `fetch` | Inject a custom fetch (proxy, instrumentation, test double). |
 | `timeout` | `number` (ms) | `120000` | Per-request. `0` disables. Generous because of cold starts. |
 | `maxRetries` | `number` | `2` | Retries on transient failures. `0` disables. |
@@ -74,12 +66,12 @@ const audio = await geko.tts.create({
 
 | Param | Type | Default | Notes |
 | --- | --- | --- | --- |
-| `text` | `string` | — (required) | Text to synthesize (up to ~5000 chars). |
+| `text` | `string` | — (required) | Text to synthesize, up to 5,000 characters (`413` beyond). |
 | `model` | `string` | `tokay-kk-v1` | Model id. |
-| `voice` | `string` | model default (`Aigerim`) | Name from `geko.tts.voices()`. |
+| `voice` | `string` | model default (`Aigerim`) | Name from `geko.tts.voices()`, case-insensitive. Unknown → `400` listing the valid voices. |
 | `speed` | `number` | `1.0` | Speed multiplier (0.5–2). |
-| `nfe` | `number` | `32` | Diffusion steps: `16` fast, `32` quality. See [latency](/tts/latency). |
-| `normalize` | `boolean` | `true` | Expand numbers/currency/dates → spoken form. See [normalization](/tts/normalization). |
+| `nfe` | `number` | `32` | Diffusion steps, `8`–`64`: `16` fast, `32` quality. See [latency](/tts/latency). |
+| `normalize` | `boolean` | `true` | Speak numbers, prices, dates, times and phone numbers as Kazakh words. See [normalization](/tts/normalization). |
 | `signal` | `AbortSignal` | — | Cancel the request. |
 | `timeout` | `number` (ms) | client default | Per-call timeout override. |
 
@@ -87,7 +79,7 @@ Turn the bytes into a file or a playable blob — see [Playing & saving audio](/
 
 ### `geko.tts.stream(params)`
 
-Stream synthesis **sentence-by-sentence** to start playback sooner on long text. Returns an async iterable of WAV `ArrayBuffer`s — one per chunk, each independently playable. Same params as `create()`.
+Stream synthesis **sentence-by-sentence** to start playback sooner on long text. Returns an async iterable of WAV `ArrayBuffer`s — one per chunk, each independently playable. Same params as `create()`, plus `idleTimeout`; `text` can be up to 20,000 characters.
 
 ```ts
 for await (const wav of geko.tts.stream({ text: longText, voice: "Aigerim" })) {
@@ -96,7 +88,7 @@ for await (const wav of geko.tts.stream({ text: longText, voice: "Aigerim" })) {
 }
 ```
 
-Streams aren't retried (a partial stream can't be replayed); use `signal` to cancel and a per-call `timeout` to bound the whole stream. Under the hood it consumes the framed `wav-frames-v1` protocol from [`POST /v1/tts/stream`](/api/reference).
+Opening is retried like any billed call; once audio arrives nothing is retried (a partial stream can't be replayed). `timeout` bounds the wait for the **first** chunk and `idleTimeout` — default: the smaller of `timeout` and 30 s — bounds each gap after it, so a long stream is never cut off just for being long. Use `signal` to cancel. Under the hood it consumes the framed `wav-frames-v1` protocol from [`POST /v1/tts/stream`](/api/reference).
 
 ### `geko.tts.voices(model?, options?)`
 
@@ -137,12 +129,13 @@ const { text } = await geko.stt.transcribe({
 | `audio` | `ArrayBuffer \| ArrayBufferView \| Blob` | — | The audio bytes. Any container `ffmpeg` reads. Mutually exclusive with `url`. |
 | `url` | `string` | — | Public URL the server fetches instead. Mutually exclusive with `audio`. |
 | `filename` | `string` | `audio.wav` | Filename hint — only the **extension** matters, it tells the server the container. |
+| `timestamps` | `boolean` | `false` | Also return `words` and `segments`. See [timestamps](/stt/timestamps). |
 | `signal` | `AbortSignal` | — | Cancel the request. |
-| `timeout` | `number` (ms) | client default | Per-call timeout override. |
+| `timeout` | `number` (ms) | client default | Per-call timeout override. For long files pass e.g. `600_000` — a timed-out transcription is not retried. |
 
 There is deliberately **no `language` parameter** — Kazakh and Russian share one output vocabulary, so the model is never told which to expect and a speaker can switch mid-sentence. See [the STT overview](/stt).
 
-Audio uploads as an octet-stream rather than multipart, which keeps the request body replayable — so transcriptions still benefit from the automatic retry on transient failures.
+Audio uploads as an octet-stream rather than multipart, so the body can be replayed when a retry is safe (see [Errors & retries](/sdk/errors)). `url` is URL-encoded for you.
 
 ### `geko.stt.models(options?)`
 
@@ -155,7 +148,7 @@ const { data } = await geko.stt.models();
 ```
 
 <Note>
-  `https://api.geko.sh` serves **one** `/v1/models` listing every product, and each entry carries `task` (`"tts"` or `"transcription"`). On SDK `0.7.0`, `geko.stt.models()` and `geko.models()` both return that full list — filter on `task` (`0.7.0`'s types don't declare it yet; the synthesis entries are also the ones with `voices`).
+  `https://api.geko.sh` serves **one** `/v1/models` listing every product, and each entry carries `task` (`"tts"` or `"transcription"`). The SDK filters it for you: `geko.stt.models()` returns only transcription models and `geko.models()` only TTS models.
 </Note>
 
 ### `geko.stt.estimateCredits(audioSeconds)`
@@ -170,12 +163,11 @@ geko.stt.estimateCredits(3600); // 9000 credits === $0.36 for an hour of audio
 
 ### `geko.models(options?)`
 
-List the platform's models. Returns `{ data: Model[] }` — on `https://api.geko.sh`, every product, each tagged with `task`.
+List the text-to-speech models. Returns `{ data: Model[] }` (use `geko.stt.models()` for transcription models).
 
 ```ts
 const { data } = await geko.models();
-// [{ id: "tokay-kk-v1", name: "tokay-kk-v1", task: "tts", lang: "kk", sample_rate: 24000, voices: [...], default_voice: "Aigerim" },
-//  { id: "seta-kk-ru-v2", name: "seta-kk-ru-v2", task: "transcription", languages: ["kk", "ru"], ... }]
+// [{ id: "tokay-kk-v1", name: "tokay-kk-v1", task: "tts", lang: "kk", sample_rate: 24000, voices: [...], default_voice: "Aigerim" }]
 ```
 
 ### `geko.health(options?)`
@@ -186,13 +178,14 @@ Liveness probe of the API front door. Returns `{ status, models: string[] }`.
 const { status, models } = await geko.health(); // { status: "ok", models: ["tokay-kk-v1", "seta-kk-ru-v2"] }
 ```
 
-`/health` is answered without touching a GPU, so it does **not** warm anything. To pay the [cold start](/limits#cold-starts) ahead of a session, `POST /v1/warm` with your key — it wakes both services and returns immediately:
+`/health` is answered without touching a GPU, so it does **not** warm anything.
+
+### `geko.warm(options?)`
+
+Pays the [cold start](/limits#cold-starts) ahead of a session: one authenticated `POST /v1/warm`, which wakes both GPU services in the background and returns at once. It never throws.
 
 ```ts
-await fetch("https://api.geko.sh/v1/warm", {
-  method: "POST",
-  headers: { Authorization: `Bearer ${process.env.GEKO_API_KEY}` },
-});
+const { ok } = await geko.warm(); // call when your app starts, or a call is about to begin
 ```
 
 The read methods accept an `options` object of `{ signal?, timeout? }`.
@@ -232,7 +225,7 @@ interface Transcription {
 
 ## Timeouts, cancellation & retries
 
-Covered in depth in [Errors & retries](/sdk/errors). In short: transient failures (network, timeout, `5xx`) retry with backoff; `402` (out of credits) never does; pass an `AbortSignal` or a per-call `timeout` to control individual requests.
+Covered in depth in [Errors & retries](/sdk/errors). In short: billed calls retry only when the server never ran them (connection refused, `429`, `502`/`503`/`504`); a timeout is never retried on a billed call; `402` (out of credits) never retries; pass an `AbortSignal` or a per-call `timeout` to control individual requests.
 
 ## Bring your own fetch
 

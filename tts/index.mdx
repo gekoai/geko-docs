@@ -79,20 +79,22 @@ Content-Type: audio/wav
 X-Tokay-Chars: 34
 ```
 
-See [playing & saving audio](/tts/playing-audio) for turning those bytes into files, playback, MP3, or telephony µ-law.
+See [playing & saving audio](/tts/playing-audio) for turning those bytes into files and playback. Need MP3, Opus or telephony µ-law / A-law straight from the API? Use [`/v1/audio/speech`](/tts/openai#output-formats) with `response_format`.
 
 ## the parameters
 
 | param | default | what it does |
 | --- | --- | --- |
-| `text` | — (required) | the text to speak, up to **~5,000 characters** |
-| `voice` | `Aigerim` | a name from [`/v1/voices`](/tts/voices) |
+| `text` | — (required) | the text to speak, up to **5,000 characters** (20,000 on [`/v1/tts/stream`](/tts/streaming)) |
+| `voice` | `Aigerim` | a name from [`/v1/voices`](/tts/voices), case-insensitive |
 | `model` | `tokay-kk-v1` | model id |
 | `nfe` | `32` | diffusion steps, `8`–`64`. `16` is interactive, `32` is polished |
 | `speed` | `1.0` | playback pace, `0.5`–`2.0`. Doesn't change generation time |
 | `normalize` | `true` | expand `152`, `5500 ₸`, `15%` into spoken Kazakh words |
 
 `nfe` is the one dial worth knowing: it trades synthesis time for fidelity, and `16` is genuinely usable on a live call. See [latency & quality](/tts/latency).
+
+Leave a field out (or send `null`) to get its default. A value out of range, a wrong type, or an unknown voice is a `400` that says what to fix — the unknown-voice message lists the valid names. Text over the limit is a `413`; text with nothing to speak (only punctuation or emoji) is a `400`.
 
 <Note>
   Keep your punctuation. It guides phrasing and pauses, and a trailing `.` / `!` / `?` helps the model finish the last word cleanly (the server adds one if you omit it). More in [text normalization](/tts/normalization).
@@ -112,7 +114,7 @@ Same credit pool as speech-to-text, so running dry returns **HTTP 402** on both 
 
 ## latency and cold starts
 
-The GPU scales to zero when idle, so the **first** request after a quiet period pays a cold start of **~20 s** (model load and warm-up); calls within the next few minutes are fast. The SDK's default **120 s** timeout is sized for exactly this.
+The GPU scales to zero after ~15 minutes idle, so the **first** request after that waits **~20–36 s** while a GPU starts; calls after it are fast. The SDK's default **120 s** timeout is sized for exactly this. Each GPU synthesizes one request at a time, so concurrent requests queue — see [capacity](/limits#capacity-and-rate-limits).
 
 Three things cut perceived latency: drop `nfe` to `16`, use [`tts.stream()`](/tts/streaming) so audio starts after sentence one instead of the full render, and send [`POST /v1/warm`](/limits#cold-starts) ahead of a latency-sensitive session so nobody waits on the cold start.
 

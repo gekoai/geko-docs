@@ -48,20 +48,20 @@ npx @gekoai/sdk transcribe call.wav --words
 ```
 
 ```bash curl
-curl -X POST ".../v1/transcribe?timestamps=true" \
+curl -X POST "https://api.geko.sh/v1/transcribe?timestamps=true" \
   -H "Authorization: Bearer $GEKO_API_KEY" \
   -H "Content-Type: application/octet-stream" \
   --data-binary @call.wav
 ```
 
 ```python Python
-import requests
+import os, requests
 
 r = requests.post(
     "https://api.geko.sh/v1/transcribe",
     params={"timestamps": "true"},
     headers={
-        "Authorization": f"Bearer {API_KEY}",
+        "Authorization": f"Bearer {os.environ['GEKO_API_KEY']}",
         "Content-Type": "application/octet-stream",
     },
     data=open("call.wav", "rb").read(),
@@ -158,7 +158,7 @@ npx @gekoai/sdk transcribe call.wav --vtt > call.vtt
 
 ```bash OpenAI-compatible
 # response_format works exactly as it does on Whisper
-curl -X POST ".../v1/audio/transcriptions" \
+curl -X POST "https://api.geko.sh/v1/audio/transcriptions" \
   -H "Authorization: Bearer $GEKO_API_KEY" \
   -F file=@call.wav \
   -F response_format=srt
@@ -181,7 +181,7 @@ On the [OpenAI-compatible endpoint](/stt/openai), `response_format=verbose_json`
 
 Seta is a **CTC** model. It reads the audio as a sequence of frames and emits a token — or a blank — for each one, so the frame index at which a token is emitted *is* its position in time. Grouping those tokens into words and multiplying by the frame duration gives the boundaries. Nothing is estimated after the fact and no second pass runs, which is why the feature is free.
 
-Audio longer than about 20 seconds is split at pauses before decoding. Each piece is timed independently and then **shifted back into the timeline of the whole file**, so `start` and `end` are always measured from the beginning of your audio, whatever its length.
+Audio longer than 30 seconds is split at pauses, into pieces of up to 20 seconds, before decoding. Each piece is timed independently and then **shifted back into the timeline of the whole file**, so `start` and `end` are always measured from the beginning of your audio, whatever its length.
 
 <Note>
   Precision is bounded by the frame rate, so treat boundaries as accurate to a few tens of milliseconds — right for subtitles, search and seeking. It is not phoneme-level forced alignment.
